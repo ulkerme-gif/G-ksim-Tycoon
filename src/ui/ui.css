@@ -242,3 +242,35 @@ body { font-weight: 500; }
 @media(max-width:620px){
  #ui:has(#sel:not([hidden])) #camera-tools,#ui:has(#panel:not([hidden])) #camera-tools{display:none;}
 }
+
+/* Carrera update: denser flight operations desk, useful next actions, no modal spam. */
+#mission {border-left:3px solid #0d91a7;border-radius:8px;box-shadow:0 5px 18px rgba(15,28,42,.22);}
+.mission-reward{font-weight:700;color:#127663}
+.mission-action{background:#1c5a6d;color:white;min-height:44px;border-radius:5px;font-size:13px;font-weight:650;padding:7px 10px;margin-top:9px;width:100%;}
+#operations{padding:11px 12px;background:#132f40;color:#ecf5f5;border:1px solid #456471;border-radius:8px;}
+.ops-head{display:flex;align-items:center;justify-content:space-between;gap:5px;}
+.ops-head strong{font-size:15px}.ops-head span{font-size:12px;color:#a7cbd2;}
+.ops-flight{display:flex;align-items:center;gap:6px;justify-content:space-between;margin:9px 0;padding:8px;background:#203f51;border-radius:6px;}
+.ops-flight small{display:block;color:#bfd6d8;font-size:11px;line-height:1.25}.ops-flight b{display:block;font-size:14px;line-height:1.4;}
+.ops-action{background:#86d7cc;color:#183d48;border-radius:5px;min-width:48px;min-height:44px;font-weight:750;font-size:12px;}
+.ops-route,.ops-project{width:100%;text-align:left;min-height:44px;border-radius:5px;color:#a7e2d9;font-weight:650;font-size:12px;}
+.ops-route{background:#234657;padding:7px;margin:7px 0}.ops-project{border-top:1px solid #385765;margin-top:5px;}
+.ops-kpi{display:flex;justify-content:space-between;color:#a7c4ce;font-size:11px;gap:6px;}.ops-kpi b{display:block;color:#edf4f4;font-size:14px;}
+.project-summary,.career-quick{border:1px solid #c0d6d9;background:#dceced;padding:12px;border-radius:8px;margin-bottom:12px;}
+.project-summary .bar{margin:8px 0}.career-quick p{margin:5px 0 10px;color:var(--ink-2);font-size:13px;}
+.project-card{background:#fff;border:1px solid #cbdcdd;border-radius:9px;margin-bottom:10px;padding:11px 12px;}.project-card.selected{border:2px solid #158d93;background:#f3fbf9;}.project-card.completed{background:#e7f2eb;}
+.project-card p{font-size:13px;color:var(--ink-2);margin:7px 0;}.project-card .row b{font-size:15px;}
+.project-goal{margin:8px 0}.project-goal .row{font-size:12px;margin-bottom:4px}.project-goal .bar{height:5px;}
+.project-goal .row b{font-size:12px}
+.project-perk{display:flex;gap:10px;justify-content:space-between;align-items:center;background:#e4eff1;border-radius:6px;padding:9px;margin:9px 0;font-size:12px;}
+.project-perk b{color:#154f60;font-size:16px;}.project-perk span{color:#266e67;font-weight:650;text-align:right;}
+#rail button{min-height:54px;gap:3px;}
+@media(max-width:620px){
+ #left{width:calc(100vw - 84px);max-width:245px;gap:5px;}
+ #operations{padding:8px 9px}.ops-head strong{font-size:13px}.ops-flight{margin:6px 0;padding:6px}.ops-kpi{display:none;}
+ #rail button{min-height:43px;}
+ #mission .mission-action{min-height:44px;}
+ #ui:has(#panel:not([hidden])) #operations {display:none;}
+}
+@media(max-height:650px) and (min-width:621px){#rail button{min-height:47px;font-size:11px;}#operations{padding:8px;}#left #alerts button:nth-child(n+3){display:none;}}
+@media(max-height:550px){#operations{display:none;}#rail button{min-height:41px;}.mission-action{margin-top:5px;}}

@@ -1,5 +1,5 @@
 /** Havayolu teklifleri ve anlaşmalar. */
-import { DAY } from '../data/world.js';
+import { DAY, OPS_END } from '../data/world.js';
 import { AIRLINES, airlineById, DOMESTIC, FOREIGN, LONGHAUL } from '../data/airlines.js';
 import { AIRCRAFT } from '../data/aircraft.js';
 import { pick, rand, randInt } from '../core/rng.js';
@@ -54,13 +54,16 @@ export function acceptOffer(sim, id) {
   if (!o) return { ok: false, reason: 'Teklif artık geçerli değil' };
   const miss = offerChecks(sim, o).filter((c) => !c.ok);
   if (miss.length) return { ok: false, reason: 'Eksik: ' + miss.map((m) => m.text).join(', ') };
-  const slots = planSlots(sim, o.size, o.perDay);
+  const first=!S.contracts.length&&!S.totals.flights&&!S.flights.some(f=>f.ac||f.st==='sched');
+  const soon=Math.ceil(((S.time%DAY)+70)/5)*5;
+  const early=first && soon+AIRCRAFT[o.size].block<=OPS_END;
+  const slots=(early?planSlots(sim,o.size,o.perDay,0,soon):null)||planSlots(sim,o.size,o.perDay);
   S.offers = S.offers.filter((x) => x !== o);
   const day = Math.floor(S.time / DAY);
   const c = { id: S.seq++, al: o.al, size: o.size, intl: o.intl, city: o.city, fee: o.fee, days: o.days, left: o.days, slots };
   S.contracts.push(c);
   earn(sim, o.bonus, 'bonus');
-  createFlights(sim, c, day, S.time + 192);
+  createFlights(sim, c, day, S.time + (early?60:192));
   sim.log(`${airlineById(o.al).name} ile anlaşma: günde ${o.perDay} ${o.city} seferi`, 'good');
   sim.bus.emit('contract', { id: c.id });
   return { ok: true, id: c.id };

@@ -3,7 +3,7 @@ import { BALANCE } from '../data/balance.js';
 import { blankDay } from './state.js';
 
 export const INCOME = { landing: 'İniş ücretleri', pax: 'Yolcu ücretleri', retail: 'Mağaza ve yeme içme', bonus: 'Ödül ve primler', event: 'Olaylar', sale: 'Satış' };
-export const EXPENSE = { build: 'İnşaat', upkeep: 'Tesis giderleri', wages: 'Maaşlar', research: 'Araştırma', site: 'Saha', penalty: 'Cezalar', interest: 'Faiz', event: 'Olaylar', repair: 'Dış onarım' };
+export const EXPENSE = { build: 'İnşaat', upkeep: 'Tesis giderleri', wages: 'Maaşlar', research: 'Araştırma', site: 'Saha', penalty: 'Cezalar', interest: 'Faiz', event: 'Olaylar', repair: 'Dış onarım', operations: 'Ek yer hizmetleri' };
 
 export function earn(sim, amount, cat, at) {
   const S = sim.S;

@@ -22,7 +22,7 @@ export const gatesFor = (sim, size) => sim.S.facilities.filter((f) => isGate(f.t
  * Günlük tarifeye yer arar. Kapı çakışması ve pist aralığı gözetilir.
  * @returns {Array<{gate:number,arr:number,dep:number}>|null}
  */
-export function planSlots(sim, size, perDay, ignoreContract = 0) {
+export function planSlots(sim, size, perDay, ignoreContract = 0, firstAt = null) {
   const S = sim.S, T = AIRCRAFT[size];
   if (S.site.runway < T.runway) return null;
   const gates = gatesFor(sim, size).sort((a, b) => SIZE_RANK[FACILITIES[a.type].size] - SIZE_RANK[FACILITIES[b.type].size] || a.id - b.id);
@@ -43,7 +43,7 @@ export function planSlots(sim, size, perDay, ignoreContract = 0) {
   const span = OPS_END - T.block - OPS_START;
   const out = [];
   for (let k = 0; k < perDay; k++) {
-    const want = OPS_START + ((k + 0.5) / perDay) * span;
+    const want = k===0 && firstAt!==null ? firstAt : OPS_START + ((k + 0.5) / perDay) * span;
     let hit = null;
     for (let d = 0; d <= span && !hit; d += 5) {
       for (const sg of d ? [1, -1] : [1]) {

@@ -48,3 +48,13 @@ Eski projeden hiçbir dosya taşınmadı ya da değiştirilmedi; bu paketteki b�
 - Model ölçüleri ve üçgen bütçesi hatasız; 21 simülasyon testi ile yeni model runtime smoke testi başarılı.
 - Gerçek Safari/iPad ve çalışan WebGL tarayıcısı üzerinde tam oynanış/ekran/FPS testi henüz yapılmadı. Node integration smoke testi ve örnek model geometrilerinin çevrimdışı görsel kontrolü yapıldı.
 - Opus'un mekanik kodları korunmuştur; önceki mekanik sınırlamaları bu teslimin kapsamı dışındadır.
+
+## V3 — görsel ve oynanış güncellemesi
+
+- 30 modelin sözleşme ve üçgen bütçesi korunarak uçak kaplaması, kokpit, pencereler, kanatlar, motor ayrıntıları, terminal tesisleri ve yer araçları geliştirildi.
+- Özgün prosedürel yüzey haritaları, yansımalar, gün/gece göğü, cam-metal cephe, pist numaraları, taksi/apron işaretleri ve ışıklar, peyzaj ve otopark.
+- S/M/L pushback çekicisi bağımsız dünya nesnesidir. Uçak yükselirken yerde kalır, apron kenarına çekilir ve sahneden ayrılır.
+- İlk sefer erkene alındı. 10 seçilebilir yatırım planı, kalıcı avantajlar, üç erken araştırma, operasyon kartı, daha açık başlangıç yönlendirmesi ve duruma bağlı ek yer ekibi kararı eklendi.
+- Aynı kayıt sürümü: önceki Ufuk kayıtlarına boş kariyer alanı eklenir; tamamlanmış avantajlar saklanır.
+- V3: 27 otomatik test, 30/30 özgün model akışı ve üretim modelleriyle bütünleşik sahne/çekici denetimi başarılı. WebGL/Safari görsel ve performans testi yapılamadı; uzun oturumun gerçekten ne kadar eğlenceli olduğu oyuncu testi gerektiriyor.
+- Sanat yönü gerçekçi malzemeli, stilize 3B maket havalimanıdır; fotogerçekçi simülasyon değildir.

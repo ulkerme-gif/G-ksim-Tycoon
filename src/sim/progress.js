@@ -4,12 +4,14 @@ import { TIERS, MISSIONS, DAILY } from '../data/progression.js';
 import { FACILITIES, isGate } from '../data/facilities.js';
 import { researchById } from '../data/research.js';
 import { EVENTS } from '../data/events.js';
+import { projectById } from '../data/career.js';
 import { rand } from '../core/rng.js';
 import { avgIncome, earn, pay } from './economy.js';
 
 export function metric(sim, key) {
   const S = sim.S;
   if (key.startsWith('n:')) return S.facilities.filter((f) => f.type === key.slice(2)).length;
+  if (key.startsWith('u:')) return Math.max(0,...S.facilities.filter(f=>f.type===key.slice(2)).map(f=>f.lv));
   const gates = (min) => S.facilities.filter((f) => isGate(f.type) && 'SML'.indexOf(FACILITIES[f.type].size) >= min).length;
   switch (key) {
     case 'paxTotal': return S.totals.pax;
@@ -20,6 +22,10 @@ export function metric(sim, key) {
     case 'research': return S.research.done.length;
     case 'contracts': return S.contracts.length;
     case 'contractsIntl': return S.contracts.filter((c) => c.intl).length;
+    case 'contractsM': return S.contracts.filter(c=>c.size!=='S').length;
+    case 'runway2': return +!!S.site.runway2;
+    case 'clean': return Math.round(cleanliness(sim)*100);
+    case 'retailPeak': return Math.max(S.today.inc.retail||0,...S.history.map(h=>h.incBy.retail||0),0);
     case 'dayPax': return Math.max(S.today.pax, ...S.history.map((h) => h.pax), 0);
     case 'comfortSet': return Math.min(1, metric(sim, 'n:toilet')) + Math.min(1, metric(sim, 'n:seats'));
     case 'staffSet': return +S.staff.some((s) => s.role === 'cleaner') + +S.staff.some((s) => s.role === 'tech');
@@ -71,6 +77,16 @@ export function tickProgress(sim) {
     earn(sim, g.reward, 'bonus');
     sim.log(`Günlük hedef: ${dailyText(g)}`, 'good');
     sim.bus.emit('daily', { key: g.key, reward: g.reward });
+  }
+  // Optional career project: progress comes from the live simulation.
+  const active=projectById(S.career?.active);
+  if(active && !S.career.done.includes(active.id) && active.needs.every(([key,n])=>metric(sim,key)>=n)){
+    S.career.done.push(active.id);
+    S.career.active=null;
+    earn(sim,active.grant,'bonus');
+    sim.refreshMods();
+    sim.log(`Yatırım tamamlandı: ${active.name} · ${active.benefit}`,'good');
+    sim.bus.emit('project',{id:active.id,reward:active.grant});
   }
   // kademe
   if (S.tier < TIERS.length && tierNeeds(sim, S.tier + 1).every((n) => n.ok)) {

@@ -1,5 +1,9 @@
 /** Araştırmalar. effects: çarpanlar (…Mul) çarpılır, diğerleri toplanır. time: oyun dakikası. */
 export const RESEARCH = [
+  { id:'flow-start',name:'Akıllı sıra düzeni',branch:'Yolcu',tier:1,cost:24000,time:180,req:[],effects:{checkinMul:1.12},desc:'Check-in işlemleri %12 hızlanır.' },
+  { id:'baggage-start',name:'Bagaj organizasyonu',branch:'Operasyon',tier:1,cost:30000,time:240,req:[],effects:{baggageMul:1.18},desc:'Bagaj işlemleri %18 daha hızlı.' },
+  { id:'maintenance-start',name:'Günlük bakım planı',branch:'İşletme',tier:1,cost:28000,time:240,req:[],effects:{breakMul:.85},desc:'Tesis arızaları %15 azalır.' },
+
   { id: 'kiosk', name: 'Self check-in', branch: 'Yolcu', tier: 2, cost: 60_000, time: 480, req: [], effects: {}, desc: 'Self check-in kiosklarını açar.' },
   { id: 'online', name: 'Mobil check-in', branch: 'Yolcu', tier: 3, cost: 180_000, time: 720, req: ['kiosk'], effects: { online: 0.35 }, desc: 'Yolcuların %35’i daha check-in yapmadan gelir.' },
   { id: 'scanner', name: 'Yeni nesil tarayıcı', branch: 'Yolcu', tier: 3, cost: 220_000, time: 900, req: [], effects: { securityMul: 1.35 }, desc: 'Güvenlik %35 daha hızlı.' },

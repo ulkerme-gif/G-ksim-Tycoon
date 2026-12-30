@@ -4,6 +4,7 @@
  */
 import { SAVE_VERSION, createState } from '../sim/state.js';
 import { FACILITIES } from '../data/facilities.js';
+import { projectById } from '../data/career.js';
 import { GD, GW, PCOLS, PROWS } from '../data/world.js';
 
 const PREFIX = 'ufuk.save.';
@@ -33,6 +34,9 @@ export function normalize(raw) {
   if (out.parcels?.length !== PCOLS * PROWS || out.dirt?.length !== GW * GD) throw new Error('Kayıt bozuk: harita');
   for (const f of out.facilities) if (!FACILITIES[f.type]) throw new Error(`Kayıtta bilinmeyen tesis: ${f.type}`);
   out.rel = { ...base.rel, ...cur.rel };
+  const c=out.career;
+  out.career={active:projectById(c?.active)?c.active:null,done:[...new Set(Array.isArray(c?.done)?c.done.filter(x=>projectById(x)):[])]};
+  if(out.career.done.includes(out.career.active))out.career.active=null;
   out.name = String(out.name).slice(0, 32);
   return out;
 }

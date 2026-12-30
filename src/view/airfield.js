@@ -7,10 +7,11 @@ import { airlineById } from '../data/airlines.js';
 import { gateCenterX } from '../sim/flights.js';
 import { Kit, KIT_MAT } from './kit.js';
 import { C } from './palette.js';
+import { surfaceMaterial, signMesh } from './surfaces.js';
 import { clamp, lerp, lerpAngle, smooth } from '../core/math.js';
 
-const flat = (w, d, x, z, y, color) => {
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color }));
+const flat = (w, d, x, z, y, color, type='asphalt') => {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), surfaceMaterial(type,color,w,d));
   m.position.set(x, y, z);
   m.receiveShadow = true;
   return m;
@@ -25,7 +26,9 @@ export class AirfieldView {
     scene.add(this.root);
     this.craft = new Map();
     this.jet = new Map();
-    this.lightMat = new THREE.MeshBasicMaterial({ color: '#ffe9b0', transparent: true });
+    this.lightMat = new THREE.MeshBasicMaterial({ color: '#fff1cf', transparent: true,depthWrite:false });
+    this.taxiLightMat = new THREE.MeshBasicMaterial({ color: '#4dccff', transparent:true,depthWrite:false });
+    this.thresholdMat = new THREE.MeshBasicMaterial({color:'#62ed9c',transparent:true,depthWrite:false});
     const t = assets.instance('structure.tower');
     t.root.position.set(192, 0, -18);
     t.set({ spin: 0.8 });
@@ -40,22 +43,46 @@ export class AirfieldView {
     this.ground?.removeFromParent();
     const g = (this.ground = new THREE.Group());
     const L = AIR.laneZ, R = AIR.rw1Z;
-    g.add(flat(330, 78, 0, -39, 0.0, C.apron));
+    // Concrete slab apron and darker asphalt taxi lanes.
+    g.add(flat(334,82,0,-39,-.008,'#747b7d','asphalt'));
+    g.add(flat(330,78,0,-39,0.0,C.apron,'concrete'));
     g.add(flat(AIR.exitX - AIR.holdX + 26, 24, (AIR.exitX + AIR.holdX) / 2, L, 0.03, C.apron2));
     const zEnd = S.site.runway2 ? AIR.rw2Z : R;
     g.add(flat(24, L - zEnd, AIR.exitX, (L + zEnd) / 2, 0.02, C.apron2), flat(24, L - R, AIR.holdX, (L + R) / 2, 0.02, C.apron2));
     // boya: tek geometri
     const k = new Kit();
     const P = (w, d, x, z, c = C.paint) => k.box(w, 0.03, d, x, 0.07, z, c, 0.001);
-    const lights = [];
+    const lights=[],taxiLights=[],threshold=[];
+    // Marked ground service road alongside the terminal and pavement transition.
+    P(326,.32,0,-2.6,'#f2e7d3');
+    for(let x=-159;x<160;x+=8)P(4.0,.18,x,-5.1,'#ebece5');
+    P(327,.42,0,-77.2,'#e0d9bd');
+    for(let x=AIR.holdX-4;x<=AIR.exitX+4;x+=12)for(let s of [-1,1])taxiLights.push([x,L+s*12.7]);
+    // Number and directional labels use high-resolution generated vector text.
+    const groundLabel=(label,x,z,w,d,rotation=0,bg='transparent')=>{
+      const m=signMesh(label,w,d,{bg,fg:'#f3f1e7',width:512,height:256});
+      if(m){m.rotation.x=-Math.PI/2;m.rotateZ(rotation);m.position.set(x,.115,z);g.add(m);}
+    };
     const runway = (z, half) => {
-      g.add(flat(half * 2, 32, 0, z, 0.05, C.runway));
+      g.add(flat(half*2+16,40,0,z,.012,'#727b80','asphalt'));
+      g.add(flat(half * 2, 32, 0, z, 0.05, C.runway,'asphalt'));
+      groundLabel('09',-half+48,z,9,7,Math.PI/2);
+      groundLabel('27',half-48,z,9,7,-Math.PI/2);
+      // rubber scuffs near touchdown and takeoff zones, soft nonrepeating elongated patches.
+      for(const s of [-1,1]){
+        for(let i=0;i<16;i++){
+          const dx=-half+64+i*7.6;P(4.2+(i%5),.22,dx,z+s*(1.6+(i%3)*.38),'#40484b');
+          P(3.2+(i%4),.19,half-68-i*6.7,z+s*(1.8+(i%4)*.27),'#40484b');
+        }
+        P(half*2+2,.23,0,z+s*19.0,'#999d97');
+      }
       for (let x = -half + 60; x < half - 60; x += 26) P(14, 0.9, x, z);
       for (const s of [-1, 1]) {
         P(half * 2 - 8, 0.6, 0, z + s * 14.6);
         for (let i = 0; i < 4; i++) for (const e of [-1, 1]) P(20, 1.7, e * (half - 18), z + s * (2.4 + i * 3.1));
         P(26, 3, -half + 88, z + s * 6);
-        for (let x = -half; x <= half; x += 26) lights.push([x, z + s * 16.6]);
+        for (let x = -half; x <= half; x += 15) lights.push([x, z + s * 16.6]);
+        for(let i=0;i<8;i++) threshold.push([-half,z-13+i*3.7],[half,z-13+i*3.7]);
       }
     };
     const half = AIR.halfLen[S.site.runway];
@@ -71,16 +98,23 @@ export class AirfieldView {
       P(0.5, AIR.stopZ - L, x, (AIR.stopZ + L) / 2, C.yellow);
       P(5, 0.5, x, AIR.stopZ - 0.4, C.yellow);
       const d = A.len + 14;
+      // Stand marking, equipment exclusion boundary and assigned gate numeral.
+      const gNo=S.facilities.filter(v=>isGate(v.type)).sort((a,b)=>a.x-b.x).findIndex(v=>v.id===f.id)+1;
+      groundLabel('G'+String(gNo).padStart(2,'0'),x-w*.27,-4.0,5.1,2.7,0);
+      for(const s of [-1,1]){
+        P(.35,Math.min(d,65),x+s*(w*.5-.85),-Math.min(d,65)/2,'#b85c44');
+        P(4,.38,x+s*(w*.5-2.6),-d,'#c47755');
+      }
       for (const s of [-1, 1]) for (let z = -5; z > -d; z -= 6) P(0.4, 3.4, x + s * (w / 2 - 0.4), z - 1.7);
       lights.push([x - w / 2, -3], [x + w / 2, -3]);
     }
     const mesh = k.mesh(KIT_MAT);
     mesh.castShadow = false;
     g.add(mesh);
-    const lg = new THREE.InstancedMesh(new THREE.SphereGeometry(0.55, 6, 4), this.lightMat, lights.length);
-    const m = new THREE.Matrix4();
-    lights.forEach(([x, z], i) => lg.setMatrixAt(i, m.makeTranslation(x, 0.5, z)));
-    g.add(lg);
+    const m=new THREE.Matrix4();
+    const markers=(positions,mat,r)=>{if(!positions.length)return;const lg=new THREE.InstancedMesh(new THREE.SphereGeometry(r,8,5),mat,positions.length);
+      positions.forEach(([x,z],i)=>lg.setMatrixAt(i,m.makeTranslation(x,.18,z)));lg.castShadow=false;g.add(lg);};
+    markers(lights,this.lightMat,.36);markers(taxiLights,this.taxiLightMat,.32);markers(threshold,this.thresholdMat,.38);
     this.root.add(g);
   }
   sync(S) {
@@ -107,7 +141,9 @@ export class AirfieldView {
   }
   update(sim, dt, gdt) {
     const S = sim.S;
-    this.lightMat.opacity = 0.25 + this.stage.night.value * 0.75;
+    this.lightMat.opacity = 0.40 + this.stage.night.value * 0.60;
+    this.taxiLightMat.opacity=.40+this.stage.night.value*.60;
+    this.thresholdMat.opacity=.42+this.stage.night.value*.58;
     this.tower.update(dt);
     const seen = new Set(), k = 1 - Math.exp(-dt * 14 * Math.max(1, this.speed || 1));
     for (const fl of S.flights) {
@@ -128,11 +164,13 @@ export class AirfieldView {
       const parked = PARKED.has(fl.st) && fl.st !== 'ready';
       v.it.set({ gear: A.gear !== 0, work: !parked, spin: parked ? 0 : fl.st === 'takeoff' || A.y > 1 ? 34 : 18 });
       v.it.update(gdt);
+      this.updateTug(sim, fl, v, gdt);
       this.cars(sim, fl, v, gdt);
       r.visible = Math.abs(v.x) < 1150;
     }
     for (const [id, v] of this.craft) if (!seen.has(id)) {
       v.it.root.removeFromParent();
+      v.tug?.it.root.removeFromParent();
       v.cars?.forEach((c) => c.it.root.removeFromParent());
       this.craft.delete(id);
     }
@@ -179,17 +217,34 @@ export class AirfieldView {
       v.cars.forEach((c) => c.it.root.removeFromParent());
       v.cars = null;
     }
-    // çekici
-    if (fl.st === 'push') {
+  }
+  /** Pushback çekicisi her zaman zemindedir; servis araçlarının yaşam döngüsünden bağımsızdır. */
+  updateTug(sim, fl, v, dt) {
+    const A = fl.ac, T = AIRCRAFT[fl.size];
+    if (fl.st === 'push' && A && A.y < 0.2) {
       if (!v.tug) {
-        v.tug = this.assets.instance('vehicle.tug');
-        v.it.root.add(v.tug.root);
-        v.tug.root.position.set(0, 0, T.len / 2 + 0.8);
-        v.tug.root.rotation.y = Math.PI;
+        const it = this.assets.instance('vehicle.tug');
+        this.root.add(it.root); // ASLA uçağın child nesnesi olmasın
+        v.tug = { it, retreat: 0 };
       }
-    } else if (v.tug) {
-      v.tug.root.removeFromParent();
-      v.tug = null;
+      const tug = v.tug.it.root, dist = T.len / 2 + 0.8;
+      tug.position.set(v.x + Math.sin(v.h) * dist, 0.05, v.z + Math.cos(v.h) * dist);
+      tug.rotation.set(0, v.h + Math.PI, 0);
+      v.tug.retreat = 0;
+      return;
     }
+    if (!v.tug) return;
+    // Ayrıldıktan sonra apron kenarına çekilir. Uçak taksiye/kalkışa geçse bile y=0.
+    const t = v.tug, r = t.it.root;
+    if (!t.retreat) {
+      t.startX = r.position.x; t.startZ = r.position.z;
+      t.endX = sim.gateX(fl.gate) + T.span * 0.55;
+      t.endZ = -12;
+    }
+    t.retreat += Math.max(0, dt);
+    const u = smooth(clamp(t.retreat / 4.5, 0, 1));
+    r.position.set(lerp(t.startX, t.endX, u), 0.05, lerp(t.startZ, t.endZ, u));
+    r.rotation.set(0, Math.atan2(t.endX-t.startX, t.endZ-t.startZ), 0);
+    if (t.retreat >= 4.5) { r.removeFromParent(); v.tug = null; }
   }
 }

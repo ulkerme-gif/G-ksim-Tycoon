@@ -3,6 +3,7 @@ import { PARCEL, PCOLS, PROWS } from '../data/world.js';
 import { FACILITIES, MAX_LEVEL, isGate } from '../data/facilities.js';
 import { BALANCE } from '../data/balance.js';
 import { researchById } from '../data/research.js';
+import { projectById } from '../data/career.js';
 import { earn, trySpend } from './economy.js';
 import { centerOf } from './grid.js';
 import { replan } from './flights.js';
@@ -20,6 +21,14 @@ export function unlocked(sim, type) {
   if (sim.S.tier < F.tier) return { ok: false, reason: `${F.tier}. kademede açılır` };
   if (F.research && !sim.S.research.done.includes(F.research)) return { ok: false, reason: `Araştırma: ${researchById(F.research).name}` };
   return { ok: true };
+}
+/** Per-flight operational decision; only charge for genuinely useful preparation time. */
+export function expressOption(sim,f){
+  const cost={S:850,M:1800,L:3800}[f?.size]||850;
+  const earliest=f?f.dep-({S:34,M:46,L:62}[f.size]||34):0;
+  const saved=f?.st==='service'?Math.max(0,Math.max(f.t*1.5,earliest-sim.S.time)-Math.max(f.t*.45*1.5,earliest-sim.S.time)):0;
+  const reason=!f||f.st!=='service'?'Uçak hazırlık aşamasında değil':f.express?'Ek ekip zaten çağrıldı':saved<1?'Ek ekip şu anda zaman kazandırmaz':sim.S.money<cost?POOR:null;
+  return {cost,saved:Math.floor(saved),available:!reason,reason};
 }
 export const parcelCost = (sim) => Math.round((BALANCE.parcelBase * BALANCE.parcelGrow ** (sim.S.parcels.reduce((a, b) => a + b, 0) - 6)) / 1000) * 1000;
 export const upgradeCost = (f) => Math.round((FACILITIES[f.type].cost * BALANCE.upgradeCost * f.lv) / 500) * 500;
@@ -167,6 +176,14 @@ export const COMMANDS = {
     return n === sim.S.staff.length ? no('Personel yok') : { ok: true };
   },
   acceptOffer: (sim, { id }) => acceptOffer(sim, id),
+  expressService(sim,{id}) {
+    const f=sim.rt.flights.get(id), q=expressOption(sim,f);
+    if(!q.available) return no(q.reason);
+    if(!trySpend(sim,q.cost,'operations')) return no(POOR);
+    f.express=true; f.t*=.45;
+    sim.log(`${f.code}: ek yer hizmeti ekibi, hazırlık süresi %55 kısaldı`,'good');
+    return {ok:true};
+  },
   declineOffer(sim, { id }) {
     sim.S.offers = sim.S.offers.filter((o) => o.id !== id);
     return { ok: true };
@@ -176,6 +193,18 @@ export const COMMANDS = {
     if (!c) return no('Anlaşma yok');
     endContract(sim, c, 'anlaşma sizin isteğinizle bitti', true);
     return { ok: true };
+  },
+  startProject(sim,{id}) {
+    const S=sim.S,p=projectById(id);
+    if(!p || S.career.done.includes(id)) return no('Yatırım planı kullanılamaz');
+    if(S.tier<p.tier) return no(`${p.tier}. kademede açılır`);
+    if(S.career.active) return no('Önce etkin planı tamamlayın veya değiştirin');
+    S.career.active=id;sim.log(`Yatırım planı: ${p.name}`,'info');
+    return {ok:true};
+  },
+  cancelProject(sim) {
+    if(!sim.S.career.active) return no('Etkin plan yok');
+    sim.S.career.active=null;return {ok:true};
   },
   research(sim, { id }) {
     const S = sim.S, r = researchById(id);

@@ -44,4 +44,23 @@ for(const [name,item] of Object.entries(reg.audio)){
 const scene=new T.Scene(),bus=new Bus(),env=createEnvironment({THREE:T,scene,Kit,KIT_MAT,colors:C,world}),fx=createEffects({THREE:T,scene,bus});
 const info={time:540,night:0,weather:'storm',speed:1,target:new T.Vector3()};
 env.update(.1,info);bus.emit('built',{x:2,z:3});bus.emit('touchdown',{x:12,z:-150,size:'M'});fx.update(.1,info);fx.update(1.5,{...info,weather:'clear'});env.dispose();
-console.log('PASS: 30/30 model, instance state, aircraft livery/gear, passenger/luggage parts, 8 WAV, environment and event FX.');
+// Exercise the actual production models and scenery, not merely placeholder models.
+const {AirfieldView}=await import('../src/view/airfield.js');
+const {TerminalView}=await import('../src/view/terminal.js');
+const {starter}=await import('../tests/helpers.mjs');
+const {AIRLINES}=await import('../src/data/airlines.js');
+const sim=starter(5),stage={night:{value:0}},airport=new T.Scene();
+const field=new AirfieldView(airport,reg,stage),terminal=new TerminalView(airport,reg,stage);
+field.sync(sim.S);terminal.sync(sim.S);terminal.update(sim,.1,.1);
+for(const size of ['S','M','L']){
+  const fl={id:1000+size.charCodeAt(0),al:AIRLINES[0].id,size,st:'push',gate:1,ac:{x:0,y:0,z:-45,h:0,p:0,gear:1}};
+  sim.S.flights=[fl];field.update(sim,.1,.1);
+  const v=field.craft.get(fl.id), tug=v.tug.it.root;
+  assert.equal(tug.parent,field.root);
+  fl.st='takeoff';fl.ac.y=30;field.update(sim,.25,.25);
+  assert.equal(tug.position.y,.05);
+  field.update(sim,5,5);assert.equal(tug.parent,null);
+  sim.S.flights=[];field.update(sim,.1,.1);
+}
+airport.traverse(o=>{if(o.isMesh){assert.ok(o.geometry.attributes.position.array.every(Number.isFinite));}});
+console.log('PASS: 30/30 model, instance state, aircraft livery/gear, passenger/luggage parts, 8 WAV, environment, terminal, airfield, grounded tug (all aircraft classes) and event FX.');

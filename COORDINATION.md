@@ -244,3 +244,10 @@ Denge değişikliği yalnızca `src/data` içinde yapılır ve `node tools/simul
 - Claude'a ait core/data/sim/save/view altyapısı ve testler değiştirilmedi.
 - Denetimler: `npm test` 21/21, `node tools/check-assets.mjs` 30/30 (uyarı yok), `node assets/check-runtime.mjs` başarılı.
 - Gerçek tarayıcı/iPad performans ve dokunmatik testi açık; bu çalışma ortamının Chromium yürütülebilir dosyası yoktu, uzak tarayıcı yerel geliştirme URL'sine erişemedi.
+
+## V3 sözleşme eki
+
+- `sim.S.career = {active: string|null, done: string[]}`; eski Ufuk kayıtlarında yükleme sırasında varsayılan alan eklenir. Planlar `data/career.js` tanımından, gerçek metriklerden hesaplanır.
+- `startProject {id}`, `cancelProject`, `expressService {id: flightId}` komutları; `selectors.projects()`, `selectors.operations()`, `flightRow().express` görünüm verileri. `expressService` uygun hazırlık aşamasında bir kez ücret alır ve kalan hazırlığı %55 azaltır.
+- `project` bus olayı: `{id,reward}`. Çekici yer aracı olarak `AirfieldView.root` altındadır ve uçak root altına bağlanmaz.
+- `view/surfaces.js` özgün, tileable doku ve tabelaları üretir; harici asset gerekmez. Simülasyon ile Three.js ayrımı aynen korunur.

@@ -1,6 +1,7 @@
 /** Sahne, ışık, gün döngüsü ve grafik kalitesi. */
 import * as THREE from 'three';
 import { clamp, lerp } from '../core/math.js';
+import { reflectionSky } from './surfaces.js';
 
 export const QUALITY = {
   low: { name: 'Pil dostu', dpr: 1, shadow: 0, fps: 30 },
@@ -25,17 +26,44 @@ const mix = (out, x, y, t) => out.copy(a.set(x)).lerp(b.set(y), t);
 export class Stage {
   constructor(canvas, quality) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: quality !== 'low', powerPreference: 'high-performance' });
-    this.renderer.toneMapping = THREE.NeutralToneMapping;
+    this.renderer.toneMapping = THREE.AgXToneMapping;
+    this.renderer.toneMappingExposure = 1.14;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.shadowMap.autoUpdate = false;
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color();
     this.scene.fog = new THREE.Fog(0xffffff, 500, 1900);
+    // A generated sky is used for PBR metal/glass reflections. One 256px PMREM, no external images.
+    try {
+      const tex=reflectionSky(),pmrem=new THREE.PMREMGenerator(this.renderer);
+      this.envMap=pmrem.fromEquirectangular(tex);
+      this.scene.environment=this.envMap.texture;
+      this.scene.environmentIntensity=.48;
+      tex.dispose();pmrem.dispose();
+    } catch(e){ console.warn('Reflection map skipped:',e.message); }
+    const uniforms={
+      sky:{value:new THREE.Color('#7ba9cf')},horizon:{value:new THREE.Color('#d9e5e6')},night:{value:0},sun:{value:new THREE.Vector3(.2,.8,.5)}
+    };
+    this.sky=new THREE.Mesh(new THREE.SphereGeometry(2800,32,16),new THREE.ShaderMaterial({
+      uniforms,side:THREE.BackSide,depthWrite:false,fog:false,
+      vertexShader:'varying vec3 v; void main(){v=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
+      fragmentShader:`varying vec3 v;uniform vec3 sky,horizon;uniform float night;uniform vec3 sun;
+       float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+       float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
+       void main(){vec3 d=normalize(v);float y=max(0.,d.y);vec3 col=mix(horizon,sky,pow(y,.48));float l=max(0.,dot(d,normalize(sun)));col+=vec3(.40,.27,.10)*pow(l,25.)*(1.-night);
+       vec2 p=d.xz/max(.12,y)*2.5;float f=n(p)*.55+n(p*2.1)*.28+n(p*4.2)*.17;float cloud=smoothstep(.59,.78,f)*smoothstep(.02,.18,y)*(1.-night)*.52;
+       col=mix(col,vec3(.90,.94,.96),cloud);gl_FragColor=vec4(col,1.);
+       #include <tonemapping_fragment>
+       #include <colorspace_fragment>
+       }
+      `
+    }));this.sky.frustumCulled=false;this.sky.renderOrder=-100;this.scene.add(this.sky);
     this.camera = new THREE.PerspectiveCamera(34, 1, 4, 3200);
     this.hemi = new THREE.HemisphereLight('#ffffff', '#cfc4ab', 1);
     this.sun = new THREE.DirectionalLight('#ffffff', 2);
     this.sun.shadow.bias = -0.0006;
-    this.sun.shadow.normalBias = 0.35;
+    this.sun.shadow.normalBias = 0.14;
+    this.sun.shadow.radius = 2;
     this.scene.add(this.hemi, this.sun, this.sun.target);
     /** 0 gündüz … 1 gece; malzemeler ve ChatGPT efektleri okuyabilir. */
     this.night = { value: 0 };
@@ -72,8 +100,8 @@ export class Stage {
     mix(this.hemi.color, p[1], q[1], t).lerp(b.set('#ffffff'), 0.6);
     mix(this.sun.color, p[3], q[3], t);
     const dull = weather === 'storm' ? 0.35 : weather === 'fog' ? 0.6 : 1;
-    this.sun.intensity = lerp(p[4], q[4], t) * dull * 1.35;
-    this.hemi.intensity = lerp(p[5], q[5], t) * 1.5 * (weather === 'storm' ? 0.8 : 1);
+    this.sun.intensity = lerp(p[4], q[4], t) * dull * 1.28;
+    this.hemi.intensity = lerp(p[5], q[5], t) * .92 * (weather === 'storm' ? 0.8 : 1);
     const fogT = weather === 'fog' ? 0.32 : weather === 'storm' ? 0.55 : 1;
     this.fogK = lerp(this.fogK ?? 1, fogT, 0.03);
     this.scene.fog.near = 420 * this.fogK + dist * (weather === 'fog' ? 0.2 : 0.6);
@@ -85,6 +113,12 @@ export class Stage {
     const S = clamp(dist * 0.95, 60, 420);
     this.sun.position.set(target.x + Math.sin(az) * 380, el * 420, target.z + 210);
     this.sun.target.position.copy(target);
+    const U=this.sky.material.uniforms;
+    this.sky.position.copy(this.camera.position);
+    mix(U.sky.value,p[1],q[1],t);U.horizon.value.copy(this.scene.background);
+    U.night.value=this.night.value;U.sun.value.copy(this.sun.position).sub(target).normalize();
+    this.scene.environmentIntensity=.50-.31*this.night.value;
+
     const c = this.sun.shadow.camera;
     if (Math.abs(c.right - S) > S * 0.08) {
       c.left = c.bottom = -S;

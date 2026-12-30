@@ -9,6 +9,7 @@ import { Bus } from '../core/bus.js';
 import { DAY, DT, MIN_PER_SEC } from '../data/world.js';
 import { FACILITIES } from '../data/facilities.js';
 import { researchById } from '../data/research.js';
+import { projectById } from '../data/career.js';
 import { clamp } from '../core/math.js';
 import { createState } from './state.js';
 import { Grid } from './grid.js';
@@ -30,6 +31,7 @@ const MOD_BASE = {
 export class Sim {
   constructor(state = createState(), bus = new Bus()) {
     this.S = state;
+    state.career ||= {active:null,done:[]};
     this.bus = bus;
     this.grid = new Grid(state);
     // hızlı erişim dizinleri; kaydedilmez
@@ -58,6 +60,7 @@ export class Sim {
     const m = { ...MOD_BASE };
     const put = (k, v) => (m[k] = k.endsWith('Mul') ? m[k] * v : m[k] + v);
     for (const id of this.S.research.done) for (const [k, v] of Object.entries(researchById(id)?.effects || {})) put(k, v);
+    for (const id of this.S.career?.done||[]) for (const [k,v] of Object.entries(projectById(id)?.effects||{})) put(k,v);
     for (const x of this.S.mods) put(x.k, x.v);
     this.mods = m;
   }

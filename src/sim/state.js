@@ -35,6 +35,7 @@ export function createState({ seed = 1, name = 'Ufuk Havalimanı' } = {}) {
     event: null,               // yanıt bekleyen kart { id, until }
     nextEvent: 1440 + 600,
     mission: 0,
+    career: { active: null, done: [] },
     daily: [],
     dirt: new Array(GW * GD).fill(0),
     sat: 65,

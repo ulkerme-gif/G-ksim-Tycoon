@@ -10,10 +10,11 @@ import { RESEARCH, researchById } from '../data/research.js';
 import { TIERS, MISSIONS, METRIC_NAMES } from '../data/progression.js';
 import { BALANCE } from '../data/balance.js';
 import { EVENTS } from '../data/events.js';
+import { PROJECTS } from '../data/career.js';
 import { FLIGHT_STATUS } from './flights.js';
 import { THOUGHTS, waitEstimate } from './passengers.js';
 import { dailyCosts, facilityUpkeep, sum } from './economy.js';
-import { canUpgrade, parcelCost, sellValue, unlocked, upgradeCost } from './commands.js';
+import { canUpgrade, expressOption, parcelCost, sellValue, unlocked, upgradeCost } from './commands.js';
 import { offerChecks } from './contracts.js';
 import { cleanliness, dailyText, metric, tierNeeds } from './progress.js';
 
@@ -76,7 +77,7 @@ export function facility(sim, id) {
 export function flightRow(sim, f) {
   const al = airlineById(f.al);
   const T = Math.max(0, f.exp);
-  return { id: f.id, code: f.code, airline: al.name, color: al.color, city: f.city, intl: f.intl, size: f.size, arr: f.arr, dep: f.dep, late: f.late || T, st: f.st, status: FLIGHT_STATUS[f.st], boarded: f.boarded * 5, pax: f.depN * 5, missed: f.missed * 5, gate: f.gate, gateNo: gateNo(sim, f.gate), flying: !!f.ac };
+  return { id: f.id, code: f.code, airline: al.name, color: al.color, city: f.city, intl: f.intl, size: f.size, arr: f.arr, dep: f.dep, late: f.late || T, st: f.st, status: FLIGHT_STATUS[f.st], boarded: f.boarded * 5, pax: f.depN * 5, missed: f.missed * 5, gate: f.gate, gateNo: gateNo(sim, f.gate), flying: !!f.ac, express:expressOption(sim,f) };
 }
 export function gateNo(sim, id) {
   const g = sim.S.facilities.filter((f) => isGate(f.type)).sort((a, b) => a.x - b.x);
@@ -115,6 +116,16 @@ export function goals(sim) {
     tier: S.tier, name: TIERS[S.tier - 1].name, next: next ? { ...next, needs: tierNeeds(sim, next.n).map((n) => ({ ...n, name: METRIC_NAMES[n.key] })) } : null,
     daily: S.daily.map((g) => ({ text: dailyText(g), n: g.n, have: metric(sim, g.key), reward: g.reward, done: !!g.done })), tiers: TIERS,
   };
+}
+export function projects(sim) {
+ const S=sim.S;
+ return PROJECTS.map(p=>({...p,done:S.career.done.includes(p.id),active:S.career.active===p.id,locked:S.tier<p.tier,
+  goals:p.needs.map(([key,want,label])=>({key,label,want,have:metric(sim,key),ok:metric(sim,key)>=want}))}));
+}
+export function operations(sim) {
+ const S=sim.S,open=S.flights.filter(f=>!['gone','cancel'].includes(f.st));
+ const focus=open.find(f=>f.ac)||open.find(f=>f.arr>=S.time-30)||open[0];
+ return {pax:S.agents.length*5,total:S.totals.pax,flights:S.today.flights,ontime:S.today.flights?S.today.ontime/S.today.flights:null,next:focus?{...flightRow(sim,focus),minutes:Math.max(0,Math.ceil(focus.arr-S.time))}:null,hasContract:S.contracts.length>0};
 }
 export function finance(sim) {
   const S = sim.S;

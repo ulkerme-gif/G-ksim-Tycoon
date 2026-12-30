@@ -208,7 +208,7 @@ class App {
     this.setState(createState({ seed: (Math.random() * 2 ** 31) | 0 }));
     if (ready) for (const c of STARTER) this.sim.dispatch({ type: 'build', ...c });
     this.setSpeed(1);
-    this.rig.focus(0, 33, 118);
+    this.rig.focus(0, 22, 151);
     this.rig.yawGoal = -0.32;
   }
   exportFile() {
@@ -241,7 +241,9 @@ class App {
     this.last = t;
     const run = this.speed && !this.held && this.playing && !this.sim.S.over;
     // gece, terminal boşken zaman kendiliğinden hızlanır
-    const sp = run ? this.speed * (this.sim.quiet() && this.sim.S.contracts.length ? 5 : 1) : 0;
+    const hour=this.sim.S.time%1440;
+    const nightFast=(hour>=1410||hour<300)&&this.sim.quiet()&&this.sim.S.contracts.length;
+    const sp = run ? this.speed * (nightFast ? 5 : 1) : 0;
     this.acc += dt * sp;
     let n = 0;
     while (this.acc >= world.DT && n++ < 60) {

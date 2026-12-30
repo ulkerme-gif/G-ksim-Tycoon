@@ -15,7 +15,8 @@ export const PANELS = {
   staff: { title: 'Personel', render: staff },
   site: { title: 'Saha', render: site },
   money: { title: 'Finans', render: finance },
-  goals: { title: 'Hedefler', render: goals },
+  goals: { title: 'Kariyer ve hedefler', render: goals },
+  projects: { title: 'Yatırım planları', render: projects },
 };
 
 function row(f) {
@@ -72,10 +73,20 @@ function finance(sim) {
   <h3>Mağaza fiyatları</h3><div class="seg">${[['low', 'Uygun'], ['normal', 'Normal'], ['high', 'Yüksek']].map(([k, n]) => `<button class="${f.price === k ? 'on' : ''}" style="flex:1" ${cmd('setPrice', { level: k })}>${n}</button>`).join('')}</div>
   <h3>Kredi</h3><p>Borç ${money(f.loan)}, sınır ${moneyShort(f.loanLimit)}, günlük faiz %${dec1(f.loanRate * 100)}</p><div class="row"><button class="btn f" ${cmd('loan')} ${dis(f.loan + BALANCE.loanStep > f.loanLimit)}>${moneyShort(BALANCE.loanStep)} al</button><button class="btn f" ${cmd('repay')} ${dis(!f.loan)}>${moneyShort(BALANCE.loanStep)} öde</button></div>`;
 }
+function projects(sim){
+ const P=Q.projects(sim),active=P.find(p=>p.active),done=P.filter(p=>p.done).length;
+ const row=(g)=>`<div class="project-goal"><div class="row b"><span>${g.label}</span><b class="${g.ok?'good':''}">${g.ok?'✓ ':''}${g.key==='rating'?dec1(g.have):num(g.have)} / ${g.key==='rating'?dec1(g.want):num(g.want)}</b></div>${bar(g.have/g.want)}</div>`;
+ const card=p=>`<article class="project-card ${p.active?'selected':''} ${p.done?'completed':''}">
+ <div class="row b"><b>${p.name}</b><small class="${p.done?'good':'dim'}">${p.done?'Tamamlandı':p.active?'Etkin':p.locked?p.tier+'. kademe':'Açık'}</small></div>
+ <p>${p.summary}</p>${p.active?p.goals.map(row).join(''):p.done?'':`<small class="dim">${p.goals.map(g=>g.label+' '+g.want).join(' · ')}</small>`}
+ <div class="project-perk"><b>${moneyShort(p.grant)}</b><span>${p.benefit}</span></div>
+ ${p.done||p.locked?'':p.active?`<button class="btn w" ${cmd('cancelProject')}>Planı değiştir</button>`:`<button class="btn p w" ${cmd('startProject',{id:p.id})} ${dis(!!active)}>Bu planı seç</button>`}</article>`;
+ return `<div class="project-summary"><b>${done} / ${P.length} tamamlandı</b>${bar(done/P.length)}<small>Bir plan seçin. Hedefleri gerçek işletme kararlarıyla tamamlayın; ödül ve kalıcı avantaj kazanırsınız.</small></div>${active?card(active):''}${P.filter(p=>!p.active&&!p.done&&!p.locked).map(card).join('')}${P.filter(p=>p.done||p.locked).length?'<h3>Diğer projeler</h3>':''}${P.filter(p=>p.done||p.locked).map(card).join('')}`;
+}
 function goals(sim) {
   const g = Q.goals(sim), h = Q.hud(sim), T = Q.thoughts(sim, 6);
   const val = (n, v) => (n.key === 'rating' ? dec1(v) : num(v));
-  return `<h3>${g.next ? `Sıradaki kademe: ${g.next.name}` : 'Son kademedesiniz'}</h3>${g.next ? g.next.needs.map((n) => `<div class="li"><div class="row b"><span>${n.name}</span><b class="num ${n.ok ? 'good' : ''}">${val(n, n.have)} / ${val(n, n.want)}</b></div>${bar(n.have / n.want)}</div>`).join('') + `<p class="dim">Ödül ${moneyShort(g.next.reward)}. Açılanlar: ${g.next.unlock}.</p>` : ''}
+  return `<div class="career-quick"><b>Yatırım planları</b><p>Farklı gelişim yollarından birini seçin.</p><button class="btn p w" data-act="tab" data-id="projects">Planları görüntüle</button></div><h3>${g.next ? `Sıradaki kademe: ${g.next.name}` : 'Son kademedesiniz'}</h3>${g.next ? g.next.needs.map((n) => `<div class="li"><div class="row b"><span>${n.name}</span><b class="num ${n.ok ? 'good' : ''}">${val(n, n.have)} / ${val(n, n.want)}</b></div>${bar(n.have / n.want)}</div>`).join('') + `<p class="dim">Ödül ${moneyShort(g.next.reward)}. Açılanlar: ${g.next.unlock}.</p>` : ''}
   <h3>Bugünün hedefleri</h3>${g.daily.map((d) => `<div class="li"><div class="row b"><span>${d.text}</span><b class="${d.done ? 'good' : ''}">${d.done ? 'Tamam' : moneyShort(d.reward)}</b></div>${d.done ? '' : bar(d.have / d.n)}</div>`).join('')}
   <h3>Yolcular ne düşünüyor?</h3><table><tr><td>Memnuniyet</td><td>${pct(h.sat / 100)}</td></tr><tr><td>Dakiklik</td><td>${pct(h.punct)}</td></tr>${T.map((t) => `<tr><td class="${t.good ? 'good' : ''}">“${t.text}”</td><td class="num">${t.n * 5}</td></tr>`).join('')}</table>`;
 }
@@ -103,5 +114,5 @@ export function flightCard(sim, id) {
   const f = sim.rt.flights.get(id);
   if (!f) return null;
   const r = Q.flightRow(sim, f);
-  return `<div class="row b"><h2>${r.code} ${esc(r.city)}</h2>${X}</div><dl><dt>Havayolu</dt><dd>${esc(r.airline)}</dd><dt>Durum</dt><dd>${r.status}</dd><dt>Kapı</dt><dd>${r.gateNo || '–'}</dd><dt>Tarife</dt><dd class="num">${hhmm(r.arr)} – ${hhmm(r.dep)}</dd><dt>Binen</dt><dd class="num">${r.boarded}/${r.pax}</dd>${r.late > 14 ? `<dt>Gecikme</dt><dd class="bad">${r.late} dk</dd>` : ''}</dl>${r.flying ? `<button class="btn t w" data-act="follow" data-id="${id}">Kamerayla izle</button>` : ''}`;
+  return `<div class="row b"><h2>${r.code} ${esc(r.city)}</h2>${X}</div><dl><dt>Havayolu</dt><dd>${esc(r.airline)}</dd><dt>Durum</dt><dd>${r.status}</dd><dt>Kapı</dt><dd>${r.gateNo || '–'}</dd><dt>Tarife</dt><dd class="num">${hhmm(r.arr)} – ${hhmm(r.dep)}</dd><dt>Binen</dt><dd class="num">${r.boarded}/${r.pax}</dd>${r.late > 14 ? `<dt>Gecikme</dt><dd class="bad">${r.late} dk</dd>` : ''}</dl>${r.flying ? `<button class="btn t w" data-act="follow" data-id="${id}">Kamerayla izle</button>` : ''}${r.st==='service'? `<div class="career-quick"><b>Ek yer ekibi</b><p>${r.express.available?`Yaklaşık ${r.express.saved} oyun dakikası kazan. Gecikme riski varsa kullan.`:esc(r.express.reason)}</p><button class="btn p w" ${cmd('expressService',{id})} ${dis(!r.express.available)}>Ekibi çağır · ${moneyShort(r.express.cost)}</button></div>`:''}`;
 }

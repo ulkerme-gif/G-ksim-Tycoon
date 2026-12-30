@@ -5,27 +5,12 @@ import { FACILITIES } from '../data/facilities.js';
 import { centerOf } from '../sim/grid.js';
 import { Kit, KIT_MAT, GLASS_MAT } from './kit.js';
 import { C } from './palette.js';
+import { surfaceMap, signMesh } from './surfaces.js';
 
 const X = (tx) => (tx - GW / 2) * TILE;
-function floorTexture() {
-  const c = document.createElement('canvas');
-  c.width = c.height = 128;
-  const g = c.getContext('2d');
-  g.fillStyle = C.floor;
-  g.fillRect(0, 0, 128, 128);
-  g.fillStyle = C.floor2;
-  g.fillRect(0, 0, 64, 64);
-  g.fillRect(64, 64, 64, 64);
-  g.strokeStyle = 'rgba(120,105,80,.18)';
-  g.lineWidth = 2;
-  g.strokeRect(0, 0, 64, 64);
-  g.strokeRect(64, 64, 64, 64);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.anisotropy = 8;
-  return t;
-}
+function floorTexture() { return surfaceMap('tile',1,1); }
+const facadeGlass = new THREE.MeshStandardMaterial({vertexColors:true,roughness:.16,metalness:.16,transparent:true,opacity:.40,depthWrite:false,side:THREE.DoubleSide});
+const facadeMetal=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.48,metalness:.22});
 
 export class TerminalView {
   constructor(scene, assets, stage) {
@@ -35,7 +20,7 @@ export class TerminalView {
     this.root = new THREE.Group();
     scene.add(this.root);
     this.items = new Map();        // tesis id → Instance
-    this.floorMat = new THREE.MeshLambertMaterial({ map: floorTexture(), emissive: '#ffdfae', emissiveIntensity: 0 });
+    this.floorMat = new THREE.MeshStandardMaterial({ map: floorTexture(), color:'#e1e4e0',roughness:.48,metalness:.05, emissive: '#b9c8db', emissiveIntensity: 0 });
     this.tex = new THREE.DataTexture(new Uint8Array(GW * INNER * 4), GW, INNER);
     this.tex.magFilter = THREE.LinearFilter;
     this.tex.flipY = false;
@@ -59,20 +44,24 @@ export class TerminalView {
     const g = (this.shell = new THREE.Group());
     const own = (c, r) => c >= 0 && r >= 0 && c < PCOLS && r < PROWS && S.parcels[r * PCOLS + c] === 1;
     const pos = [], uv = [], W = PARCEL * TILE;
-    const wall = new Kit(), glass = new Kit();
+    const wall = new Kit(), glass = new Kit(), foundation=new Kit(), signs=[];
     const seg = (x0, z0, x1, z1, h) => {
       const L = Math.hypot(x1 - x0, z1 - z0), cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, side = x0 === x1;
       const w = side ? 0.3 : L, d = side ? L : 0.3;
-      wall.box(w, 0.35, d, cx, 0, cz, C.white, 0.06).box(w, 0.16, d, cx, h, cz, C.teal, 0.04);
-      glass.box(side ? 0.1 : L, h - 0.35, side ? L : 0.1, cx, 0.35, cz, C.glass, 0.01);
-      const n = Math.max(1, Math.round(L / 6));
-      for (let i = 0; i <= n; i++) wall.box(0.26, h, 0.26, x0 + ((x1 - x0) * i) / n, 0, z0 + ((z1 - z0) * i) / n, C.white, 0.03);
+      wall.box(w, .38, d, cx, 0, cz, '#b8c2c6', .04).box(w, .18, d, cx, h, cz, '#3e515b', .025);
+      wall.box(side?.16:L,.085,side?L:.16,cx,Math.min(h*.53,h-.3),cz,'#71838b',.01);
+      glass.box(side?.085:L,h-.38,side?L:.085,cx,.38,cz,'#8fb2c3',.006);
+      const n=Math.max(1,Math.round(L/3));
+      for(let i=0;i<=n;i++) wall.box(.17,h,.17,x0+(x1-x0)*i/n,0,z0+(z1-z0)*i/n,'#71838d',.015);
+      // facade structural piers at 6m intervals
+      for(let i=0;i<=n;i+=2)wall.box(.29,h+.22,.29,x0+(x1-x0)*i/n,0,z0+(z1-z0)*i/n,'#d0d8d8',.03);
     };
     for (let r = 0; r < PROWS; r++) for (let c = 0; c < PCOLS; c++) {
       if (!own(c, r)) continue;
       const x = X(c * PARCEL), z = r * W;
+      foundation.box(W,.28,W,x+W/2,-.29,z+W/2,'#adb7b9',.04);
       pos.push(x, 0.02, z, x, 0.02, z + W, x + W, 0.02, z + W, x, 0.02, z, x + W, 0.02, z + W, x + W, 0.02, z);
-      const u = PARCEL / 2;
+      const u = W / 4;
       uv.push(0, 0, 0, u, u, u, 0, 0, u, u, u, 0);
       if (!own(c - 1, r)) seg(x, z, x, z + W, 1.7);
       if (!own(c + 1, r)) seg(x + W, z, x + W, z + W, 1.7);
@@ -81,7 +70,15 @@ export class TerminalView {
         const a = x + DOOR_COLS[0] * TILE, b = x + (DOOR_COLS[1] + 1) * TILE;
         seg(x, z + W, a, z + W, 1.2);
         seg(b, z + W, x + W, z + W, 1.2);
-        wall.box(0.5, 3, 0.7, a, 0, z + W, C.coral, 0.1).box(0.5, 3, 0.7, b, 0, z + W, C.coral, 0.1).box(b - a + 0.5, 0.6, 1.6, (a + b) / 2, 3, z + W, C.coral, 0.12);
+        wall.box(.42,3.1,.55,a,0,z+W,'#546c78',.05).box(.42,3.1,.55,b,0,z+W,'#546c78',.05);
+        wall.box(b-a+2.2,.32,3.9,(a+b)/2,3.1,z+W+1.15,'#334a59',.06);
+        wall.box(b-a+1.8,.07,.23,(a+b)/2,3.42,z+W+2.97,'#d8b76a',.012);
+        const m=signMesh('TERMINAL  •  GİRİŞ',b-a+1.5,.43,{bg:'#334a59',fg:'#f8f5e8'});
+        if(m){m.position.set((a+b)/2,3.30,z+W+3.13);signs.push(m);}
+        // A glass entrance with clear central walkable opening.
+        for(const e of [-1,1]) {const xx=(a+b)/2+e*(b-a)*.39;glass.box(1.2,2.65,.08,xx,.2,z+W+.05,'#88b2c7',.006);
+          wall.box(.1,2.68,.13,xx,.1,z+W+.06,'#536976',.007);}
+
       } else if (!own(c, r + 1)) seg(x, z + W, x + W, z + W, 1.2);
     }
     const geo = new THREE.BufferGeometry();
@@ -90,9 +87,9 @@ export class TerminalView {
     geo.computeVertexNormals();
     const floor = new THREE.Mesh(geo, this.floorMat);
     floor.receiveShadow = true;
-    const gm = glass.mesh(GLASS_MAT);
+    const gm = glass.mesh(facadeGlass);
     gm.castShadow = false;
-    g.add(floor, wall.mesh(KIT_MAT), gm);
+    g.add(foundation.mesh(facadeMetal),floor,wall.mesh(facadeMetal),gm,...signs);
     this.root.add(g);
   }
   sync(S) {
@@ -129,7 +126,7 @@ export class TerminalView {
       }
       if (gdt) it.update(gdt);
     }
-    this.floorMat.emissiveIntensity = this.stage.night.value * 0.3;
+    this.floorMat.emissiveIntensity = this.stage.night.value * 0.40;
     if (this.mode && (this.ovT = (this.ovT || 0) - dt) <= 0) {
       this.ovT = 0.4;
       this.paint(sim);

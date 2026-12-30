@@ -1,0 +1,17 @@
+/** Optional investment programmes. Each is selected by the player, completed once,
+ * survives saves, and grants an operational improvement and a small grant.
+ * Metrics represent actual simulation state, not click counters.
+ */
+export const PROJECTS = [
+ {id:'foundations',tier:1,name:'İlk 3 başarılı sefer',summary:'Açılış dönemi için güvenilir bir havalimanı kur.',grant:28000,benefit:'İniş geliri +%3',effects:{landingMul:1.03},needs:[['flightsTotal',3,'Tamamlanan sefer'],['paxTotal',220,'Hizmet alan yolcu'],['rating',3,'Havalimanı puanı']]},
+ {id:'local-comfort',tier:1,name:'Yolcu deneyimi',summary:'Bekleme alanlarını, yiyecek hizmetini ve konforu iyileştir.',grant:32000,benefit:'Ticaret geliri +%6',effects:{spendMul:1.06},needs:[['n:seats',2,'Oturma grubu'],['n:cafe',1,'Kafe'],['n:toilet',1,'Tuvalet'],['retailPeak',3000,'Bir gündeki ticaret geliri']]},
+ {id:'reliability',tier:1,name:'Kusursuz operasyon',summary:'Terminalin en yoğun iki işlem noktasını güçlendir.',grant:42000,benefit:'Check-in +%8 hız',effects:{checkinMul:1.08},needs:[['u:checkin',2,'Check-in seviyesi'],['u:security',2,'Güvenlik seviyesi'],['flightsTotal',6,'Tamamlanan sefer']]},
+ {id:'green-terminal',tier:1,name:'Yeşil terminal',summary:'Temiz, ferah ve bakımlı bir terminal oluştur.',grant:30000,benefit:'Temizlik +%12 hız',effects:{cleanMul:1.12},needs:[['n:plant',3,'Bitki adası'],['staffSet',2,'Personel türü'],['clean',92,'Temizlik (%)'],['paxTotal',400,'Hizmet alan yolcu']]},
+ {id:'local-network',tier:1,name:'Bölgesel hava ağı',summary:'Birden fazla hat işletip ikinci kapının kapasitesini kullan.',grant:60000,benefit:'İniş geliri +%4',effects:{landingMul:1.04},needs:[['gates',2,'Kapı'],['contracts',2,'Aktif anlaşma'],['flightsTotal',12,'Tamamlanan sefer'],['paxTotal',1000,'Hizmet alan yolcu']]},
+ {id:'smart-terminal',tier:2,name:'Akıllı terminal',summary:'Dijital hizmetlerle daha büyük bir terminali hazırla.',grant:85000,benefit:'Tesis gideri −%3',effects:{upkeepMul:.97},needs:[['research',3,'Tamamlanan araştırma'],['n:kiosk',1,'Self check-in'],['paxTotal',2500,'Hizmet alan yolcu']]},
+ {id:'jet-age',tier:2,name:'Jet çağı',summary:'Pisti uzat, daha büyük uçakları ağına kat.',grant:110000,benefit:'Uçak hazırlığı −%5',effects:{serviceMul:.95},needs:[['runway',2,'Pist seviyesi'],['gatesM',1,'M veya L kapısı'],['contractsM',1,'M veya L anlaşması'],['flightsTotal',25,'Tamamlanan sefer']]},
+ {id:'international',tier:3,name:'Sınırların ötesinde',summary:'Dış hat terminalini ve uluslararası ağını kur.',grant:200000,benefit:'Ticaret geliri +%5',effects:{spendMul:1.05},needs:[['contractsIntl',2,'Dış hat anlaşması'],['n:passport',1,'Pasaport kontrol'],['n:duty',1,'Duty free'],['paxTotal',12000,'Hizmet alan yolcu']]},
+ {id:'hub-capacity',tier:4,name:'Büyük terminal',summary:'İkinci pist, daha büyük kapılar ve konforlu hizmetlerle merkez ol.',grant:500000,benefit:'İniş geliri +%7',effects:{landingMul:1.07},needs:[['runway2',1,'İkinci pist'],['gatesL',1,'L kapı'],['n:lounge',1,'Özel salon'],['dayPax',2000,'Bir günlük yolcu']]},
+ {id:'world-hub',tier:5,name:'Dünya bağlantısı',summary:'Kıtalar arası bir havayolu merkezi işlet.',grant:1000000,benefit:'Tesis gideri −%5',effects:{upkeepMul:.95},needs:[['gatesL',2,'L kapı'],['research',10,'Tamamlanan araştırma'],['contractsIntl',4,'Dış hat anlaşması'],['paxTotal',100000,'Hizmet alan yolcu']]},
+];
+export const projectById=id=>PROJECTS.find(p=>p.id===id);

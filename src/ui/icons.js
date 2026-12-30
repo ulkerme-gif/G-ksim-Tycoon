@@ -6,6 +6,7 @@ const P = {
   site: 'M3 21 9 3h6l6 18M12 6v3M12 12v3M12 18v3',
   money: 'M4 20V10M10 20V4M16 20v-7M22 20H2',
   goals: 'M5 21V4h13l-3 4 3 4H5',
+  projects: 'M4 20V5h16v15M8 20V9h8v11M10 13h4M3 20h18',
   menu: 'M4 7h16M4 12h16M4 17h16',
   close: 'M6 6l12 12M18 6 6 18',
   flow: 'M4 12h13M13 7l5 5-5 5',

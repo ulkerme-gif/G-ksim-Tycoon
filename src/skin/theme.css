@@ -1,0 +1,8 @@
+/* Ufuk visual system: aviation navy + sea-glass teal. */
+:root{
+ --ink:#173445;--ink-2:#526e7a;--paper:#f4f7f7;--paper-2:#e7eef0;--line:#cedcdf;
+ --accent:#087f8f;--accent-ink:#fff;--teal:#147e91;--teal-soft:#cfebec;
+ --good:#16805b;--warn:#9a640d;--bad:#b5443d;--shadow:0 8px 26px rgba(10,30,42,.24);--radius:11px;
+ --font:"SF Pro Text","Segoe UI",system-ui,sans-serif;
+ --nav:#142f40;--nav2:#203f51;--navLine:#3a5966;--navText:#e9f4f4;--navMuted:#a4c1c5;--active:#86d7cc;
+}

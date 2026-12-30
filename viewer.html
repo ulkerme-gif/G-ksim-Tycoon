@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ufuk model görüntüleyici</title>
+<link rel="stylesheet" href="src/skin/theme.css">
+<style>body{margin:0;overflow:hidden;font:500 15px var(--font);color:var(--ink);background:#dcebe8}canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none}#p{position:fixed;left:12px;top:12px;background:var(--paper);padding:14px;border-radius:14px;box-shadow:var(--shadow);width:280px}select,button{font:inherit;min-height:40px;border-radius:9px;border:1px solid var(--line);background:#fff;padding:0 10px}select{width:100%}button.on{background:var(--ink);color:#fff}#s{white-space:pre-line;margin:10px 0;line-height:1.5}.r{display:flex;flex-wrap:wrap;gap:6px}</style>
+<script type="importmap">{"imports":{"three":"./vendor/three/three.module.js","three/addons/":"./vendor/three/addons/"}}</script></head>
+<body><canvas id="view"></canvas><div id="p"><select id="slot" aria-label="Yuva"></select><div id="s"></div><div class="r"><button data-k="work">Çalışıyor</button><button data-k="broken">Arızalı</button><button data-k="gear" class="on">İniş takımı</button><button data-k="level">Kademe 1</button><button data-k="ph">Yer tutucu</button></div></div>
+<script type="module">
+// Her yuvadaki modeli sözleşme kutusuyla birlikte gösterir.
+import * as THREE from 'three';
+import { AssetRegistry } from './src/view/assets.js';
+import { SLOTS } from './src/view/slots.js';
+import { Stage } from './src/view/stage.js';
+import { CameraRig } from './src/view/camera.js';
+const canvas = document.getElementById('view'), stage = new Stage(canvas, 'high'), rig = new CameraRig(stage.camera, canvas);
+const real = await new AssetRegistry().load(), ph = new AssetRegistry();
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: '#e6e2d6' }));
+ground.receiveShadow = true; ground.position.y = -0.02;
+stage.scene.add(ground, new THREE.GridHelper(120, 40, '#9aa', '#cdd1ca'));
+stage.scene.fog = null;
+const sel = document.getElementById('slot'), state = { work: false, broken: false, gear: 1, level: 1, spin: 0 };
+let usePh = false, inst, box;
+stage.scene.fog = new THREE.Fog(0xffffff, 1e4, 2e4);
+sel.innerHTML = Object.keys(SLOTS).map((s) => `<option>${s}</option>`).join('');
+if (location.hash) sel.value = location.hash.slice(1);
+function show() {
+  inst?.root.removeFromParent(); box?.removeFromParent();
+  const s = SLOTS[sel.value], reg = usePh ? ph : real;
+  inst = reg.instance(sel.value).setLivery('#2f7f86', '#f3b562');
+  stage.scene.add(inst.root);
+  const g = new THREE.BoxGeometry(...s.size); g.translate(0, s.size[1] / 2, 0);
+  box = new THREE.LineSegments(new THREE.EdgesGeometry(g), new THREE.LineBasicMaterial({ color: '#d9502f' }));
+  stage.scene.add(box);
+  const b = new THREE.Box3().setFromObject(inst.root), z = b.getSize(new THREE.Vector3());
+  let t = 0; inst.root.traverse((o) => o.isMesh && (t += (o.geometry.index?.count || o.geometry.attributes.position.count) / 3));
+  const rep = real.report.find((r) => r.slot === sel.value);
+  document.getElementById('s').textContent = `${s.note || ''}\nÖlçü ${z.toArray().map((v) => v.toFixed(1)).join(' × ')} m (sınır ${s.size.map((v) => v.toFixed(1)).join(' × ')})\n${t} üçgen (bütçe ${s.tris})\nKaynak: ${reg.get(sel.value).placeholder ? 'yer tutucu' : 'manifest'}${rep && !rep.ok ? '\nYüklenemedi: ' + rep.why : ''}`;
+  rig.focus(0, 0, Math.max(...s.size) * 2.6); location.hash = sel.value; inst.set(state);
+}
+sel.onchange = show;
+document.querySelector('.r').onclick = (e) => { const k = e.target.dataset.k; if (!k) return;
+  if (k === 'ph') usePh = !usePh, show(); else if (k === 'level') state.level = (state.level % 3) + 1, (e.target.textContent = 'Kademe ' + state.level); else state[k] = state[k] ? 0 : 1;
+  if (k !== 'level') e.target.classList.toggle('on'); state.spin = state.work ? 18 : 0; inst.set(state); };
+window.onresize = () => stage.resize();
+show(); rig.yaw = rig.yawGoal = 0.6; rig.pitch = rig.pitchGoal = 0.5;
+let last = performance.now();
+stage.renderer.setAnimationLoop((t) => { const dt = Math.min(0.1, (t - last) / 1000); last = t; const m = rig.update(dt); inst.update(dt); stage.light(780, 'clear', rig.target, rig.dist); stage.render(t, m); });
+window.viewer = { show, sel };
+</script></body></html>

@@ -1,0 +1,168 @@
+{
+  "version": 1,
+  "slots": {
+    "facility.checkin": {
+      "type": "module",
+      "url": "models/facility-checkin.module.js"
+    },
+    "facility.kiosk": {
+      "type": "module",
+      "url": "models/facility-kiosk.module.js"
+    },
+    "facility.security": {
+      "type": "module",
+      "url": "models/facility-security.module.js"
+    },
+    "facility.passport": {
+      "type": "module",
+      "url": "models/facility-passport.module.js"
+    },
+    "facility.baggage": {
+      "type": "module",
+      "url": "models/facility-baggage.module.js"
+    },
+    "facility.gateS": {
+      "type": "module",
+      "url": "models/facility-gateS.module.js"
+    },
+    "facility.gateM": {
+      "type": "module",
+      "url": "models/facility-gateM.module.js"
+    },
+    "facility.gateL": {
+      "type": "module",
+      "url": "models/facility-gateL.module.js"
+    },
+    "facility.seats": {
+      "type": "module",
+      "url": "models/facility-seats.module.js"
+    },
+    "facility.toilet": {
+      "type": "module",
+      "url": "models/facility-toilet.module.js"
+    },
+    "facility.cafe": {
+      "type": "module",
+      "url": "models/facility-cafe.module.js"
+    },
+    "facility.shop": {
+      "type": "module",
+      "url": "models/facility-shop.module.js"
+    },
+    "facility.duty": {
+      "type": "module",
+      "url": "models/facility-duty.module.js"
+    },
+    "facility.bistro": {
+      "type": "module",
+      "url": "models/facility-bistro.module.js"
+    },
+    "facility.lounge": {
+      "type": "module",
+      "url": "models/facility-lounge.module.js"
+    },
+    "facility.plant": {
+      "type": "module",
+      "url": "models/facility-plant.module.js"
+    },
+    "facility.art": {
+      "type": "module",
+      "url": "models/facility-art.module.js"
+    },
+    "aircraft.S": {
+      "type": "module",
+      "url": "models/aircraft-S.module.js"
+    },
+    "aircraft.M": {
+      "type": "module",
+      "url": "models/aircraft-M.module.js"
+    },
+    "aircraft.L": {
+      "type": "module",
+      "url": "models/aircraft-L.module.js"
+    },
+    "passenger": {
+      "type": "module",
+      "url": "models/passenger.module.js"
+    },
+    "luggage": {
+      "type": "module",
+      "url": "models/luggage.module.js"
+    },
+    "staff.cleaner": {
+      "type": "module",
+      "url": "models/staff-cleaner.module.js"
+    },
+    "staff.tech": {
+      "type": "module",
+      "url": "models/staff-tech.module.js"
+    },
+    "vehicle.fuel": {
+      "type": "module",
+      "url": "models/vehicle-fuel.module.js"
+    },
+    "vehicle.baggage": {
+      "type": "module",
+      "url": "models/vehicle-baggage.module.js"
+    },
+    "vehicle.stairs": {
+      "type": "module",
+      "url": "models/vehicle-stairs.module.js"
+    },
+    "vehicle.tug": {
+      "type": "module",
+      "url": "models/vehicle-tug.module.js"
+    },
+    "structure.tower": {
+      "type": "module",
+      "url": "models/structure-tower.module.js"
+    },
+    "structure.jetway": {
+      "type": "module",
+      "url": "models/structure-jetway.module.js"
+    }
+  },
+  "audio": {
+    "ambient": {
+      "url": "audio/ambient.wav",
+      "volume": 0.065,
+      "gap": 1,
+      "loop": true
+    },
+    "touchdown": {
+      "url": "audio/touchdown.wav",
+      "volume": 0.29,
+      "gap": 0.4
+    },
+    "takeoff": {
+      "url": "audio/takeoff.wav",
+      "volume": 0.18,
+      "gap": 0.7
+    },
+    "built": {
+      "url": "audio/built.wav",
+      "volume": 0.2,
+      "gap": 0.15
+    },
+    "money": {
+      "url": "audio/money.wav",
+      "volume": 0.07,
+      "gap": 0.4
+    },
+    "command": {
+      "url": "audio/command.wav",
+      "volume": 0.085,
+      "gap": 0.12
+    },
+    "rejected": {
+      "url": "audio/rejected.wav",
+      "volume": 0.17,
+      "gap": 0.3
+    },
+    "boarding": {
+      "url": "audio/boarding.wav",
+      "volume": 0.13,
+      "gap": 0.6
+    }
+  }
+}

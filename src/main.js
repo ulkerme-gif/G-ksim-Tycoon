@@ -1,532 +1,314 @@
-// Havalimanı Tycoon — giriş noktası
+/** Uygulama kabuğu: simülasyon, görünüm ve arayüzü birbirine bağlar. */
 import * as THREE from 'three';
-import { CELL, MAP_W, MAP_H, G, TIME_SCALE, SPEEDS } from './config.js';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { World } from './world.js';
-import { CameraRig } from './camera.js';
-import { Builder } from './build.js';
-import { Sim } from './sim.js';
-import { Economy } from './economy.js';
-import { Progress } from './progress.js';
-import { Rain } from './weather.js';
-import { GFX, loadGfx, saveGfx } from './gfx.js';
-import { SkyDome } from './sky.js';
-import { NightLights } from './lights.js';
-import { Pilot, loadGlb, hangarDef } from './flight.js';
-import { Landmarks } from './projects.js';
-import { UI } from './ui.js';
-import { loadAssets } from './assets.js';
-import { clamp, lerp, money } from './util.js';
+import { Bus } from './core/bus.js';
+import { Sim } from './sim/sim.js';
+import { createState } from './sim/state.js';
+import { STARTER } from './data/presets.js';
+import * as world from './data/world.js';
+import { FACILITIES } from './data/facilities.js';
+import { centerOf } from './sim/grid.js';
+import { SaveStore, normalize, serialize } from './save/store.js';
+import { AssetRegistry } from './view/assets.js';
+import { Kit, KIT_MAT } from './view/kit.js';
+import { C } from './view/palette.js';
+import { Stage, QUALITY } from './view/stage.js';
+import { CameraRig } from './view/camera.js';
+import { TerminalView } from './view/terminal.js';
+import { CrowdView } from './view/crowd.js';
+import { AirfieldView } from './view/airfield.js';
+import { Builder } from './view/builder.js';
+import { createEnvironment } from './skin/environment.js';
+import { createEffects } from './skin/effects.js';
+import { createAudio } from './skin/audio.js';
+import { UI } from './ui/ui.js';
 
-const SAVE_KEY = 'havalimani.save.v1';
-const _sd = new THREE.Vector3();
+const PREF = 'ufuk.pref';
+function storage() {
+  try {
+    localStorage.setItem('ufuk.t', '1');
+    localStorage.removeItem('ufuk.t');
+    return localStorage;
+  } catch {
+    return null;
+  }
+}
 
-class Game {
-  constructor() {
+class App {
+  async boot() {
+    this.db = storage();
+    let pref = {};
+    try {
+      pref = JSON.parse(this.db?.getItem(PREF) || '{}');
+    } catch { /* bozuk tercih */ }
+    this.quality = QUALITY[pref.quality] ? pref.quality : navigator.maxTouchPoints > 0 ? 'mid' : 'high';
+    this.muted = !!pref.muted;
+    this.store = new SaveStore(this.db);
+    this.bus = new Bus();
     const canvas = document.getElementById('view');
-    const gk = loadGfx();
-    this.aa = GFX[gk].aa;
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: this.aa, powerPreference: gk === 'high' ? 'high-performance' : 'default' });
-    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.0;
-    this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFShadowMap;
-    this.renderer.shadowMap.autoUpdate = false;   // gölge haritası kendi sıklığımızla güncellenir (pil)
-    this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(42, 1, 2, 40000);
-    this.sky = new THREE.Color();
-    this.scene.background = this.sky;
-    this.scene.fog = new THREE.Fog(0x9cc3e6, 5000, 16000);
-    this.hemi = new THREE.HemisphereLight(0xdfefff, 0x55603f, 1.2);
-    this.sun = new THREE.DirectionalLight(0xfff3dd, 2.6);
-    this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(2048, 2048);
-    this.sun.shadow.bias = -0.0004;
-    this.sun.shadow.normalBias = 0.6;
-    this.scene.add(this.hemi, this.sun, this.sun.target);
-    // metal yüzeyler için hafif ortam yansıması
-    const pm = new THREE.PMREMGenerator(this.renderer);
-    this.scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
-    this.scene.environmentIntensity = 0.25;
+    this.stage = new Stage(canvas, this.quality);
+    const q = new URLSearchParams(location.search);
+    this.assets = await new AssetRegistry().load((p) => (document.getElementById('boot-t').textContent = `Modeller yükleniyor %${Math.round(p * 100)}`), q.has('placeholder'));
+    this.thumbs = this.makeThumbs();
+    this.stage.resize();
+
+    const auto = this.store.load('auto');
+    this.sim = new Sim(auto.ok ? auto.state : createState({ seed: (Math.random() * 2 ** 31) | 0 }), this.bus);
+    this.rig = new CameraRig(this.stage.camera, canvas);
+    const { scene } = this.stage;
+    this.terminal = new TerminalView(scene, this.assets, this.stage);
+    this.airfield = new AirfieldView(scene, this.assets, this.stage);
+    this.crowd = new CrowdView(scene, this.assets);
+    this.builder = new Builder(scene, this.assets, this.sim, this.bus);
+    this.env = createEnvironment({ THREE, scene, Kit, KIT_MAT, colors: C, stage: this.stage, world });
+    this.fx = createEffects({ THREE, scene, bus: this.bus, stage: this.stage, project: (x, y, z) => this.project(x, y, z) });
+    this.audio = createAudio({ bus: this.bus, sounds: this.assets.audio, base: this.assets.base });
+    this.audio.setMuted(this.muted);
     this.speed = 1;
     this.lastSpeed = 1;
-    this.time = 6 * 60;
-    this.rig = new CameraRig(this.camera, canvas);
-    this.skyDome = new SkyDome(this.scene);
-    this.applyGfx(gk, true);
-    window.addEventListener('resize', () => this.resize());
-    // son kullanıcı girdisi: boştayken çizim seyrekleşir
-    this.lastInput = 0;
-    const poke = () => (this.lastInput = performance.now());
-    for (const ev of ['pointerdown', 'pointermove', 'wheel', 'keydown', 'touchstart']) window.addEventListener(ev, poke, { passive: true, capture: true });
-    this.lastDraw = 0;
-    this.lastShadow = 0;
-    this.camSig = '';
-  }
-
-  // ---------------------------------------------------------------- grafik kalitesi
-  applyGfx(key, first) {
-    const q = GFX[key];
-    const prev = this.gfx;
-    this.gfx = q;
-    saveGfx(key);
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, q.dpr));
-    this.resize();
-    this.sun.castShadow = q.shadows;
-    if (this.sun.shadow.mapSize.x !== q.shadowSize) {
-      this.sun.shadow.mapSize.set(q.shadowSize, q.shadowSize);
-      if (this.sun.shadow.map) {
-        this.sun.shadow.map.dispose();
-        this.sun.shadow.map = null;
-      }
-    }
-    this.sun.shadow.radius = q.soft ? 3 : 1;
-    this.renderer.shadowMap.needsUpdate = true;
-    if (this.skyDome) this.skyDome.setClouds(q.clouds);
-    if (!first && prev && q.aa !== this.aa) this.ui.toast('Kenar yumuşatma ayarı oyun yeniden açıldığında değişir', 'warn');
-  }
-
-  async start() {
-    await loadAssets();
-    this.world = new World(this.scene);
-    this.nightLights = new NightLights(this.scene, this.world);
-    this.landmarks = new Landmarks(this.scene);
-    this.econ = new Economy(this);
-    this.prog = new Progress(this);
-    this.rain = new Rain(this.scene);
-    this.sim = new Sim(this);
-    this.builder = new Builder(this);
+    this.held = false;
     this.ui = new UI(this);
-    this.pilot = new Pilot(this);
-    document.getElementById('fly-btn').addEventListener('click', () => this.pilot.openMenu());
-    const B = this.builder;
-    this.rig.buildDrag = () => B.isPaint();
-    this.rig.onDrag = (p, x, y) => B.onDrag(p, x, y);
-    this.rig.onHover = (x, y) => B.onHover(x, y);
-    this.rig.onTap = (x, y, type) => B.onTap(x, y, type);
-    this.econ.genOffers();
-    this.econ.newWind();
-    document.getElementById('loading').remove();
-    if (this.hasSave()) this.load(true);
-    else this.welcome();
-    document.getElementById('file-in').addEventListener('change', (e) => {
-      const f = e.target.files && e.target.files[0];
-      if (f) this.readFile(f);
-    });
-    window.addEventListener('keydown', (e) => {
-      if (!(e.ctrlKey || e.metaKey)) return;
-      if (e.code === 'KeyS') {
-        e.preventDefault();
-        this.exportFile();
-      } else if (e.code === 'KeyO') {
-        e.preventDefault();
-        this.importFile();
-      }
-    });
+    this.sync();
+    for (const e of ['layout', 'site', 'upgraded', 'sold']) this.bus.on(e, () => this.sync());
+    this.bus.on('newDay', () => this.save('auto'));
+    this.bindInput();
+    window.addEventListener('resize', () => this.stage.resize());
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden) this.save(false);
+      if (document.hidden) this.save('auto');
+      this.last = performance.now();
     });
+    window.addEventListener('pagehide', () => this.save('auto'));
+    document.getElementById('boot').remove();
+    this.playing = auto.ok;
+    this.ui.start(auto.ok);
     this.last = performance.now();
-    this.renderer.setAnimationLoop((t) => this.frame(t));
-    window.game = this;
+    this.acc = this.uiT = this.saveT = this.lastDraw = 0;
+    this.stage.renderer.setAnimationLoop((t) => this.frame(t));
   }
-
-  resize() {
-    const w = window.innerWidth, h = window.innerHeight;
-    this.renderer.setSize(w, h, false);
-    this.camera.aspect = w / h;
-    this.camera.updateProjectionMatrix();
+  sync() {
+    this.terminal.sync(this.sim.S);
+    this.airfield.sync(this.sim.S);
   }
-
-  day() {
-    return Math.floor(this.time / 1440) + 1;
+  bindInput() {
+    const { rig, builder } = this;
+    rig.dragFilter = (ph, x, y) => {
+      const g = rig.ground(x, y);
+      if (!g || !builder.tool || builder.tool.kind === 'parcel') return false;
+      if (ph === 'down') return (this.dragging = builder.hitGhost(g.x, g.z));
+      if (ph === 'move') builder.moveTo(g.x, g.z);
+      else this.dragging = false;
+      return true;
+    };
+    rig.onHover = (x, y, type) => {
+      if (type !== 'mouse' || !builder.tool || builder.tool.kind === 'parcel') return;
+      const g = rig.ground(x, y);
+      if (g) builder.moveTo(g.x, g.z);
+    };
+    rig.onTap = (x, y, type) => {
+      const g = rig.ground(x, y);
+      if (builder.tool) {
+        if (!g) return;
+        if (builder.tool.kind === 'parcel') return builder.pickLot(g.x, g.z);
+        builder.moveTo(g.x, g.z);
+        // farede tek tık kurar; dokunmada onay düğmesi beklenir
+        if (type === 'mouse') builder.confirm();
+        return;
+      }
+      this.ui.select(this.pick(x, y, g));
+    };
   }
-
-  setSpeed(s) {
-    if (this.pilot && this.pilot.active && s > 1) {
-      s = 1;
-      this.ui.toast('Uçuş sırasında oyun 1× hızda akar', 'warn');
+  /** Dokunulan yerdeki yolcu, uçak ya da tesis. */
+  pick(x, y, g) {
+    const S = this.sim.S;
+    if (this.rig.dist < 130) {
+      let best = null, bd = 17;
+      for (const a of S.agents) {
+        const p = this.project(a.x, 1.4, a.z);
+        const d = p ? Math.hypot(p.x - x, p.y - y) : 99;
+        if (d < bd) bd = d, best = a;
+      }
+      if (best) return { kind: 'passenger', id: best.id };
     }
+    if (g && g.z < 0) {
+      let best = null, bd = 34;
+      for (const f of S.flights) if (f.ac) {
+        const d = Math.hypot(f.ac.x - g.x, f.ac.z - g.z);
+        if (d < bd) bd = d, best = f;
+      }
+      if (best) return { kind: 'flight', id: best.id };
+    }
+    if (g) {
+      const tx = world.toTX(g.x), tz = world.toTZ(g.z);
+      const id = world.inside(tx, tz) ? this.sim.grid.occ[world.idx(tx, tz)] : 0;
+      if (id) return { kind: 'facility', id };
+    }
+    return null;
+  }
+  project(x, y, z) {
+    const v = new THREE.Vector3(x, y, z).project(this.stage.camera);
+    if (v.z > 1 || Math.abs(v.x) > 1.05 || Math.abs(v.y) > 1.05) return null;
+    return { x: ((v.x + 1) / 2) * window.innerWidth, y: ((1 - v.y) / 2) * window.innerHeight };
+  }
+
+  // ---------------------------------------------------------------- arayüzün kullandığı işlemler
+  setSpeed(s) {
     if (s) this.lastSpeed = s;
     this.speed = s;
   }
-
-  changed() {
-    this.ui.renderSel();
-    if (this.ui.panel === 'guide') this.ui.renderPanel();
+  hold(v) {
+    this.held = v;
   }
-
-  // ---------------------------------------------------------------- seçim
-  select(x, y) {
-    const r = this.renderer.domElement.getBoundingClientRect();
-    const ndc = new THREE.Vector2(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
-    const ray = new THREE.Raycaster();
-    ray.setFromCamera(ndc, this.camera);
-    const acHits = ray.intersectObjects(this.sim.ac.map((a) => a.mesh), true);
-    if (acHits.length) {
-      const ac = this.sim.aircraftByMesh(acHits[0].object);
-      if (ac) return this.ui.select({ ac });
-    }
-    const roots = [];
-    for (const o of this.world.objects.values()) {
-      if (o.mesh) roots.push(o.mesh);
-      if (o.decal) roots.push(o.decal);
-    }
-    const hits = ray.intersectObjects(roots, true);
-    for (const h of hits) {
-      let ob = h.object;
-      while (ob && ob.userData.objId === undefined) ob = ob.parent;
-      if (ob) return this.ui.select({ obj: this.world.objects.get(ob.userData.objId) });
-    }
-    const p = this.rig.ground(x, y);
-    if (p) {
-      const o = this.world.objAt(Math.floor(p.x / CELL + MAP_W / 2), Math.floor(p.z / CELL + MAP_H / 2));
-      if (o) return this.ui.select({ obj: o });
-    }
+  build(type) {
     this.ui.select(null);
+    const z = FACILITIES[type].cat === 'gate' ? 3 : this.rig.goal.z;
+    this.builder.start(type, { x: this.rig.goal.x, z });
   }
-
-  followAc(ac) {
-    this.rig.follow = () => (this.sim.ac.includes(ac) ? { x: ac.x, z: ac.z } : null);
-    this.rig.anchor = null;
-    this.rig.distGoal = Math.min(this.rig.distGoal, 420);
+  follow(id) {
+    this.rig.follow = () => this.sim.rt.flights.get(id)?.ac;
+    this.rig.distGoal = Math.min(this.rig.distGoal, 170);
+  }
+  show(id) {
+    const f = this.sim.grid.byId.get(id);
+    if (!f) return;
+    const c = centerOf(f);
+    this.rig.focus(c.x, c.z, Math.min(this.rig.distGoal, 95));
+    this.ui.select({ kind: 'facility', id });
+  }
+  setQuality(k) {
+    this.quality = k;
+    this.stage.setQuality(k);
+    this.pref();
+  }
+  setMuted(v) {
+    this.muted = v;
+    this.audio.setMuted(v);
+    this.pref();
+  }
+  pref() {
+    try {
+      this.db?.setItem(PREF, JSON.stringify({ quality: this.quality, muted: this.muted }));
+    } catch { /* depolama dolu */ }
+  }
+  save(slot) {
+    if (!this.playing || (slot === 'auto' && this.sim.S.over)) return { ok: false, reason: 'Kaydedilecek oyun yok' };
+    return this.store.save(slot, this.sim.S);
+  }
+  load(slot) {
+    const r = this.store.load(slot);
+    if (r.ok) this.setState(r.state);
+    return r;
+  }
+  setState(S) {
+    this.sim = new Sim(S, this.bus);
+    this.builder.setSim(this.sim);
+    this.ui.select(null);
+    this.playing = true;
+    this.sync();
+  }
+  newGame(ready) {
+    this.setState(createState({ seed: (Math.random() * 2 ** 31) | 0 }));
+    if (ready) for (const c of STARTER) this.sim.dispatch({ type: 'build', ...c });
+    this.setSpeed(1);
+    this.rig.focus(0, 33, 118);
+    this.rig.yawGoal = -0.32;
+  }
+  exportFile() {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([serialize(this.sim.S)], { type: 'application/json' }));
+    a.download = `ufuk-${this.sim.day()}-gun.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  }
+  importFile() {
+    const i = document.createElement('input');
+    i.type = 'file';
+    i.accept = '.json,application/json';
+    i.onchange = async () => {
+      try {
+        this.setState(normalize(await i.files[0].text()));
+        this.ui.toast('Kayıt açıldı', 'good');
+      } catch (e) {
+        this.ui.toast(e instanceof SyntaxError ? 'Dosya okunamadı' : e.message, 'bad');
+      }
+    };
+    i.click();
   }
 
   // ---------------------------------------------------------------- döngü
   frame(t) {
-    // kare hızı sınırı: hareket yoksa (duraklatılmış, kamera durgun, dokunma yok) çok seyrek çiz
-    const q = this.gfx;
-    const busy = this.speed > 0 || (this.pilot && this.pilot.active) || t - this.lastInput < 1500 || this.camMoving;
-    const fps = busy ? q.fps : q.idleFps;
-    if (t - this.lastDraw < 1000 / fps - 3) return;
+    if (t - this.lastDraw < 1000 / this.targetFps() - 3) return;
     this.lastDraw = t;
     const dt = Math.min(0.1, (t - this.last) / 1000);
     this.last = t;
-    this.rig.update(dt);
-    if (this.speed > 0) {
-      let rem = dt * this.speed;
-      while (rem > 1e-4) {
-        const s = Math.min(rem, 0.05);
-        rem -= s;
-        const hourBefore = Math.floor(this.time / 60);
-        this.time += (s * TIME_SCALE) / 60;
-        const d = this.day();
-        if (d > this.econ.lastDay) {
-          this.econ.lastDay = d;
-          this.econ.newDay(d);
-        }
-        this.sim.update(s, this.time);
-        if (Math.floor(this.time / 60) !== hourBefore) this.save(false);
-      }
-    }
-    if (this.pilot) this.pilot.update(dt);
-    this.lighting(dt);
-    this.ui.update(dt);
-    // kamera hareket ediyor mu (yumuşak yakınlaştırma, takip)?
-    const e = this.camera.matrixWorld.elements;
-    const sig = `${e[12].toFixed(1)},${e[13].toFixed(1)},${e[14].toFixed(1)},${e[8].toFixed(3)},${e[10].toFixed(3)}`;
-    this.camMoving = sig !== this.camSig;
-    this.camSig = sig;
-    if (q.shadows && (t - this.lastShadow >= 1000 / q.shadowHz - 3 || this.camMoving)) {
-      this.renderer.shadowMap.needsUpdate = true;
-      this.lastShadow = t;
-    }
-    this.renderer.render(this.scene, this.camera);
-  }
-
-  lighting(dt = 0) {
-    const m = this.time % 1440;
-    // gün doğumu 06:00, batımı 20:00
-    const k = (m - 360) / 840;
-    const elev = Math.sin(clamp(k, -0.15, 1.15) * Math.PI);
-    const day = clamp(elev * 1.6 + 0.15, 0, 1);
-    const az = lerp(-1.9, 1.9, clamp(k, 0, 1));
-    const tg = this.rig.target;
-    const dir = new THREE.Vector3(Math.sin(az) * 0.8, Math.max(0.15, elev), -Math.cos(az) * 0.6).normalize();
-    this.sun.position.copy(tg).addScaledVector(dir, 2500);
-    this.sun.target.position.copy(tg);
-    const S = clamp(this.rig.dist * 1.0, 350, 1800);
-    const c = this.sun.shadow.camera;
-    if (c.right !== S) {
-      c.left = -S;
-      c.right = S;
-      c.top = S;
-      c.bottom = -S;
-      c.near = 10;
-      c.far = 6000;
-      c.updateProjectionMatrix();
-    }
-    const warm = 1 - clamp(Math.abs(elev) * 2.5, 0, 1);
-    this.sun.color.setRGB(1, lerp(0.95, 0.72, warm), lerp(0.86, 0.5, warm));
-    this.sun.intensity = 2.4 * clamp(elev * 1.5, 0, 1);
-    this.hemi.intensity = lerp(0.3, 0.95, day);
-    this.scene.environmentIntensity = lerp(0.03, 0.16, day);
-    this.sky.setRGB(lerp(0.05, 0.6, day) + warm * 0.12 * day, lerp(0.08, 0.76, day), lerp(0.17, 0.9, day));
-    this.renderer.toneMappingExposure = lerp(1.25, 1.0, day);
-    // hava: sis ve fırtına
-    const P = this.prog;
-    const fog = P ? P.fogAt(this.time) : 0;
-    const storm = P ? P.stormAt(this.time) : 0;
-    const F = this.scene.fog;
-    F.near = lerp(lerp(5000, 40, fog), 900, storm * 0.85);
-    F.far = lerp(lerp(16000, 1500, fog), 5000, storm * 0.85);
-    if (fog || storm) {
-      const gy = lerp(0.06, 0.62, day);
-      this.sky.lerp(new THREE.Color(gy, gy * 1.02, gy * 1.06), Math.max(fog * 0.9, storm * 0.9));
-      this.sky.multiplyScalar(1 - 0.5 * storm);
-      this.sun.intensity *= (1 - 0.8 * fog) * (1 - 0.85 * storm);
-      this.hemi.intensity *= (1 - 0.45 * storm) * (1 - 0.1 * fog);
-      this.scene.environmentIntensity *= 1 - 0.6 * storm;
-      this.renderer.toneMappingExposure *= (1 - 0.28 * storm) * (1 - 0.06 * fog);
-    }
-    const R = this.rig;
-    const flash = this.rain.update(dt * Math.min(this.speed || 0.3, 2), storm, R.target, clamp(R.dist / 600, 0.4, 4));
-    if (flash) {
-      this.hemi.intensity += flash * 2.2;
-      this.renderer.toneMappingExposure += flash * 0.35;
-    }
-    F.color.copy(this.sky);
-    // gökyüzü, gece ışıkları, kasaba pencereleri
-    const sunDir = _sd.set(Math.sin(az) * 0.8, elev, -Math.cos(az) * 0.6).normalize();
-    const grey = Math.max(fog, storm);
-    const cover = clamp(0.38 + 0.55 * fog + 0.7 * storm + (P && P.wx.kind === 'rush' ? -0.1 : 0), 0, 1);
-    this.skyDome.update(this.camera, this.sky, day * (1 - 0.5 * storm), sunDir, this.sun.color, cover, grey, dt * Math.max(1, this.speed));
-    const lightsOn = clamp(Math.max(1.25 - day * 2.3, fog * 0.7, storm * 0.85), 0, 1);
-    this.lightsOn = lightsOn;
-    const obs = this.pilot && this.pilot.active ? this.pilot.pos3() : this.camera.position;
-    this.nightLights.update(this.camera, this.renderer, lightsOn, obs);
-    const win = clamp(1.1 - day * 2.2, 0, 1) * 1.3;
-    for (const m of this.world.scenery.windowMats) m.emissiveIntensity = win;
-    // anıt yapılar (her ~0,25 sn)
-    this.lmT = (this.lmT || 0) - dt;
-    if (this.lmT <= 0 && this.prog) {
-      this.lmT = 0.25;
-      const own = (this.prog.hangar || []).filter((id) => hangarDef(id)).map((id) => ({ id, span: hangarDef(id).span }));
-      this.landmarks.sync(this.prog, this.time, own, (id) => loadGlb(hangarDef(id).glbKey).then((scene) => ({ scene })).catch(() => null));
-      for (const m of this.landmarks.windowMats || []) m.emissiveIntensity = win;
-    }
-  }
-
-  // ---------------------------------------------------------------- kayıt
-  hasSave() {
-    try {
-      return !!localStorage.getItem(SAVE_KEY);
-    } catch (e) {
-      return false;
-    }
-  }
-
-  serialize() {
-    const W = this.world;
-    const runs = [];
-    let prev = -1, n = 0;
-    for (let k = 0; k < W.ground.length; k++) {
-      let v = W.ground[k];
-      if (W.obj[k] >= 0 || v === G.RUNWAY) v = 0;
-      if (v === prev) n++;
-      else {
-        if (n) runs.push(prev, n);
-        prev = v;
-        n = 1;
-      }
-    }
-    runs.push(prev, n);
-    const objects = [...W.objects.values()].map((o) => ({ id: o.id, kind: o.kind, i: o.i, j: o.j, rot: o.rot, len: o.len, size: o.size, num: o.num, jetway: !!o.jetway, active: o.active || 0 }));
-    const flights = this.sim.flights.filter((f) => f.status === 'planned' && f.arr > this.time).map((f) => ({ ...f }));
-    const R = this.rig;
-    const cam = { x: Math.round(R.target.x), z: Math.round(R.target.z), dist: Math.round(R.dist), yaw: +R.yaw.toFixed(3), pitch: +R.pitch.toFixed(3) };
-    return { v: 1, time: this.time, speed: this.lastSpeed, ground: runs, objects, standNum: W.standNum, econ: this.econ.toJSON(), progress: this.prog.toJSON(), flights, lastDay: this.econ.lastDay, cam };
-  }
-
-  // ---------------------------------------------------------------- kayıt dosyası (indir / yükle)
-  validate(s) {
-    if (!s || typeof s !== 'object') throw new Error('bu bir oyun kaydı değil');
-    if (s.game && s.game !== 'havalimani-tycoon') throw new Error('başka bir oyunun dosyası');
-    if (s.v !== 1 || !Array.isArray(s.ground) || !Array.isArray(s.objects) || !s.econ || typeof s.time !== 'number') throw new Error('kayıt biçimi tanınmadı');
+    const run = this.speed && !this.held && this.playing && !this.sim.S.over;
+    // gece, terminal boşken zaman kendiliğinden hızlanır
+    const sp = run ? this.speed * (this.sim.quiet() && this.sim.S.contracts.length ? 5 : 1) : 0;
+    this.acc += dt * sp;
     let n = 0;
-    for (let r = 1; r < s.ground.length; r += 2) n += s.ground[r];
-    if (n !== MAP_W * MAP_H) throw new Error('harita boyutu uyuşmuyor');
-    for (const o of s.objects) if (!['runway', 'stand', 'terminal', 'tower', 'hangar'].includes(o.kind)) throw new Error('tanınmayan yapı: ' + o.kind);
-  }
-
-  exportFile() {
-    const s = { game: 'havalimani-tycoon', savedAt: new Date().toISOString(), ...this.serialize() };
-    const d = new Date();
-    const p2 = (v) => String(v).padStart(2, '0');
-    const name = `havalimani-${this.day()}-gun-${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}-${p2(d.getHours())}${p2(d.getMinutes())}.json`;
-    const url = URL.createObjectURL(new Blob([JSON.stringify(s)], { type: 'application/json' }));
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = name;
-    a.rel = 'noopener';
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 10000);
-    this.save(false);
-    this.ui.toast(`Kayıt dosyası indirildi: ${name}`, 'good');
-  }
-
-  importFile() {
-    const inp = document.getElementById('file-in');
-    inp.value = '';
-    inp.click();
-  }
-
-  readFile(file) {
-    const rd = new FileReader();
-    rd.onerror = () => this.ui.toast('Dosya okunamadı', 'bad');
-    rd.onload = () => {
-      let s;
-      try {
-        s = JSON.parse(String(rd.result).replace(/^\uFEFF/, ''));
-        this.validate(s);
-      } catch (e) {
-        this.ui.toast(`Kayıt dosyası açılamadı: ${e.message || 'geçersiz dosya'}`, 'bad');
-        return;
-      }
-      const day = Math.floor(s.time / 1440) + 1;
-      const when = s.savedAt ? new Date(s.savedAt).toLocaleString('tr-TR', { dateStyle: 'medium', timeStyle: 'short' }) : '';
-      this.ui.ask('Kayıt dosyası yüklensin mi?', `${file.name}: ${day}. gün, kasada ${money(s.econ.money)}${when ? `, kaydedildiği an ${when}` : ''}. Şu anki oyun bu kayıtla değişir.`, 'Yükle', () => {
-        const backup = this.serialize();
-        try {
-          this.apply(s);
-          this.save(false);
-          this.ui.toast(`Kayıt yüklendi: ${day}. gün`, 'good');
-        } catch (e) {
-          console.error(e);
-          this.apply(backup);
-          this.ui.toast('Kayıt yüklenemedi, oyun eski haline döndü', 'bad');
-        }
-      });
-    };
-    rd.readAsText(file);
-  }
-
-  save(manual) {
-    try {
-      localStorage.setItem(SAVE_KEY, JSON.stringify(this.serialize()));
-      if (manual) this.ui.toast('Oyun kaydedildi', 'good');
-    } catch (e) {
-      if (manual) this.ui.toast('Kaydedilemedi: tarayıcı depolaması kapalı olabilir', 'bad');
+    while (this.acc >= world.DT && n++ < 60) {
+      this.sim.tick();
+      this.acc -= world.DT;
+    }
+    if (n >= 60) this.acc = 0;
+    const gdt = dt * Math.min(sp, 6);
+    this.crowd.speed = this.airfield.speed = sp || 1;
+    const moving = this.rig.update(dt);
+    const S = this.sim.S;
+    this.terminal.update(this.sim, dt, gdt);
+    this.crowd.update(this.sim, dt);
+    this.airfield.update(this.sim, dt, gdt);
+    const info = { time: S.time, night: this.stage.night.value, weather: S.weather.k, speed: sp, target: this.rig.target };
+    this.env.update(gdt, info);
+    this.fx.update(dt, info);
+    this.stage.light(S.time, S.weather.k, this.rig.target, this.rig.dist);
+    this.stage.render(t, moving);
+    this.uiT -= dt;
+    if (this.uiT <= 0) {
+      this.uiT = 0.25;
+      this.ui.refresh();
+    }
+    this.saveT += dt;
+    if (this.saveT > 45) {
+      this.saveT = 0;
+      this.save('auto');
     }
   }
-
-  resetWorld() {
-    this.sim.clear();
-    this.scene.remove(this.world.root);
-    this.world = new World(this.scene);
-    this.nightLights.world = this.world;
-    this.nightLights.version = -1;
-    this.sim.world = this.world;
-    this.sim.compVersion = -1;
-    this.builder.world = this.world;
-    this.builder.setTool('select');
-    this.ui.select(null);
+  targetFps() {
+    return this.stage.quality.fps;
   }
-
-  apply(s) {
-    this.resetWorld();
-    const W = this.world;
-    let k = 0;
-    for (let r = 0; r < s.ground.length; r += 2) {
-      W.ground.fill(s.ground[r], k, k + s.ground[r + 1]);
-      k += s.ground[r + 1];
+  /** İnşa kartları için modellerden küçük resim üretir; yeni model gelince kendiliğinden güncellenir. */
+  makeThumbs() {
+    const { renderer } = this.stage, W = 256, H = 156, out = {};
+    const sc = new THREE.Scene();
+    sc.background = new THREE.Color('#dcebe8');
+    sc.add(new THREE.HemisphereLight('#ffffff', '#cbb994', 1.7));
+    const l = new THREE.DirectionalLight('#fff3df', 2.4);
+    l.position.set(3, 6, 5);
+    sc.add(l);
+    const cam = new THREE.PerspectiveCamera(26, W / H, 0.5, 200), c = document.createElement('canvas');
+    c.width = W;
+    c.height = H;
+    const g = c.getContext('2d'), pr = renderer.getPixelRatio();
+    renderer.setPixelRatio(1);
+    renderer.setSize(W, H, false);
+    for (const type of Object.keys(FACILITIES)) {
+      const it = this.assets.instance(`facility.${type}`);
+      const box = new THREE.Box3().setFromObject(it.root), m = box.getCenter(new THREE.Vector3()), r = box.getBoundingSphere(new THREE.Sphere()).radius;
+      cam.position.set(m.x + r * 1.6, m.y + r * 2.2, m.z + r * 3.1);
+      cam.lookAt(m);
+      sc.add(it.root);
+      renderer.render(sc, cam);
+      g.drawImage(renderer.domElement, 0, 0);
+      out[type] = c.toDataURL('image/jpeg', 0.82);
+      it.root.removeFromParent();
     }
-    for (const o of s.objects) {
-      const ob = W.add(o.kind, o.i, o.j, o.rot, o.kind === 'runway' ? { len: o.len, active: o.active } : o.kind === 'stand' ? { size: o.size, num: o.num, jetway: o.jetway } : {}, o.id);
-      ob.active = o.active;
-    }
-    W.standNum = s.standNum || W.standNum;
-    W.rebuildSurfaces();
-    this.time = s.time;
-    this.econ.fromJSON(s.econ);
-    this.econ.lastDay = s.lastDay || this.day();
-    this.sim.flights = s.flights || [];
-    this.lastSpeed = s.speed || 1;
-    this.prog = new Progress(this);
-    this.prog.fromJSON(s.progress);
-    this.ui.resetDots();
-    if (s.cam) {
-      const R = this.rig;
-      R.follow = null;
-      R.target.set(s.cam.x || 0, 0, s.cam.z || 0);
-      R.dist = s.cam.dist || 900;
-      R.yaw = s.cam.yaw ?? R.yaw;
-      R.pitch = s.cam.pitch ?? R.pitch;
-      R.apply();
-    }
-  }
-
-  load(silent) {
-    try {
-      const s = JSON.parse(localStorage.getItem(SAVE_KEY));
-      this.apply(s);
-      if (!silent) this.ui.toast('Kayıtlı oyun yüklendi', 'good');
-      else this.ui.toast(`Hoş geldiniz! ${this.day()}. gün, kasada ${money(this.econ.money)}`, 'info');
-    } catch (e) {
-      console.error(e);
-      this.ui.toast('Kayıt okunamadı, yeni oyun başlıyor', 'bad');
-      this.newGame();
-    }
-  }
-
-  newGame(starter) {
-    this.resetWorld();
-    this.econ = new Economy(this);
-    this.prog = new Progress(this);
-    this.ui.resetDots();
-    this.sim.flights = [];
-    this.time = 8 * 60;
-    this.econ.lastDay = 1;
-    this.econ.genOffers();
-    this.econ.newWind();
-    if (starter) this.buildStarter();
-    this.prog.startDay(1, true);
-    this.rig.target.set(0, 0, starter ? -120 : 0);
-    this.rig.dist = starter ? 700 : 1100;
-    this.save(false);
-    this.ui.openPanel('guide');
-  }
-
-  welcome() {
-    this.ui.modal(`<h2>Havalimanı Tycoon</h2>
-      <p>Boş bir arazide kendi havalimanınızı kurun: pist, taksi yolları, terminal, park yerleri ve yolcu köprüleri. Havayollarıyla anlaşın, uçuşları gecikmeden karşılayın, büyüdükçe daha büyük havayollarını çekin.</p>
-      <div class="col"><button class="btn primary" data-m="empty">Boş araziyle başla</button><button class="btn" data-m="starter">Hazır küçük havalimanıyla başla</button></div>
-      <p class="muted">iPad'de: tek parmak kaydırır, iki parmak yakınlaştırır ve döndürür. İnşaat araçları soldadır.</p>`, (k) => this.newGame(k === 'starter'));
-  }
-
-  // küçük bir başlangıç havalimanı: 1.600 m pist, paralel taksi yolu, terminal, 3 park yeri (2 köprülü), kule
-  buildStarter() {
-    const W = this.world;
-    const ci = MAP_W / 2, cj = MAP_H / 2;
-    const r = W.add('runway', ci - 50, cj - 16, 1, { len: 100 });
-    this.econ.setActive(r);
-    const taxi = [];
-    const tj = cj - 11;
-    for (let i = ci - 48; i <= ci + 47; i++) taxi.push([i, tj]);
-    for (const i of [ci - 48, ci - 4, ci + 47]) for (let j = cj - 13; j < tj; j++) taxi.push([i, j]);
-    W.paint(taxi, G.TAXI);
-    const apron = [];
-    for (let i = ci - 12; i <= ci + 1; i++) apron.push([i, tj + 1]);
-    W.paint(apron, G.APRON);
-    const sj = tj + 2;
-    const stands = [ci - 10, ci - 7, ci - 4].map((i) => W.add('stand', i, sj, 2, { size: 'S' }));
-    W.add('terminal', ci - 10, sj + 3, 0, {});
-    for (const s of stands.slice(0, 2)) {
-      s.jetway = true;
-      W.attachJetway(s);
-    }
-    W.add('tower', ci + 4, sj + 4, 0, {});
-    this.econ.money = 6_000_000;
+    renderer.setPixelRatio(pr);
+    return out;
   }
 }
-
-const game = new Game();
-game.start().catch((e) => {
+const app = new App();
+window.ufuk = app;            // hata ayıklama ve otomatik testler için
+app.boot().catch((e) => {
   console.error(e);
-  const l = document.getElementById('loading');
-  if (l) l.textContent = 'Oyun yüklenemedi: ' + e.message;
+  const b = document.getElementById('boot-t');
+  if (b) b.textContent = 'Oyun başlatılamadı: ' + e.message;
 });
-void SPEEDS;
